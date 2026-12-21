@@ -1,0 +1,43 @@
+# ROADMAP.md — Oxidium
+
+Each stage has a single logical goal, separate small commits, automated verification (`cargo check`, `cargo build`, `cargo test`), and documented results in `PROGRESS.md`.
+
+## Stage 00 — Foundation & Audit
+- [x] Clone `https://github.com/Pumpkin-MC/Pumpkin` preserving full Git history; pin `upstream-base` (`f4680c146ab2be96207d37e06a88217cc84174ab`).
+- [x] Audit all 28 Cargo workspace members (+ `crates/pumpkin-plugin-wit`), `AGENTS.md`, networking, chunk pipeline (`GenerationSchedule`), tick loop, `Entity Islands`, plugin system, and licenses.
+- [x] Build unmodified upstream (`cargo build -p pumpkin`), run unit tests, and execute live boot test.
+- [x] Write technical audit report (`docs/internal/AUDIT.md`), `NOTICE.md`, and core repository context docs.
+- [ ] Apply safe, minimal public branding plan (kept strictly separate from inherited internal identifiers).
+
+## Stage 01 — Baseline
+- [ ] Create reproducible benchmark suite (`tools/oxidium-bench` + existing Criterion benches in `crates/pumpkin-world/benches/`).
+- [ ] Run unmodified upstream benchmarks: TPS, MSPT `p50/p95/p99`, ticks > 50 ms, RAM, CPU, chunk generation/pipeline throughput & latency, Entity Islands planning overhead, headless multi-bot scenarios.
+- [ ] Record raw reproducible numbers and machine/commit metadata in `docs/internal/BASELINE.md` and `BENCHMARKS.md`.
+
+## Stage 02 — Native AntiCheat Skeleton (Green Layer)
+- [ ] Design and create `crates/oxidium-anticheat` (`GPL-3.0-only`) with clean pre-mutation contract: `CheckVerdict::{Allow, Reject, Adjust}`.
+- [ ] Implement per-player lock-free/minimal-contention validation state (movement sanity, speed/vertical/teleport bounds, combat reach & frequency, block interaction reach & rate, packet burst guard, violation decay & telemetry).
+- [ ] Wire non-intrusive hot-path interception points in `pumpkin-core` (`apply_client_move`, `handle_attack`, `handle_interact`, `handle_use_item_on`, `handle_player_action`, `PacketRateLimiter`) with zero global locks and zero per-packet heap allocations.
+- [ ] Verify full compatibility with vanilla Java clients (including headless bot tests & movement/combat regression tests) and measure AntiCheat hot-path overhead.
+
+## Stage 03 — Targeted Optimizations (Orange Layer)
+- [ ] Select 1–2 concrete measured bottlenecks from `docs/internal/BASELINE.md` (e.g., `GenerationSchedule` SipHash `chunk_map` + O(W * R^2) `check_waiting_tasks` churn, `EntityIslands` per-tick allocation/planning overhead, `Server::update_tick_times` subscriber fast-path).
+- [ ] Implement minimal, measurable optimizations preserving full vanilla parity.
+- [ ] Re-run identical benchmarks and record before/after deltas in `PROGRESS.md` and `BENCHMARKS.md`.
+
+## Stage 04 — Plugin Security & Trust Boundaries (Green Layer)
+- [ ] Create `crates/oxidium-security` (`GPL-3.0-only`) defining plugin trust tiers (`Wasm`, `NativeIsolated`, `NativeTrusted`), SHA-256 hash allowlist verification, capability policy, and resource limit defaults.
+- [ ] Fix upstream security gap where legacy `NativePluginLoader` is active by default and inherits `is_signed() -> true`. Disable in-process `NativeTrusted` by default; require explicit per-plugin SHA-256 approval.
+- [ ] Add secure defaults & validation tests; lay clean IPC protocol scaffolding for out-of-process `NativeIsolated` workers.
+
+## Stage 05 — Server Security & Observability (Green Layer)
+- [ ] Create `crates/oxidium-metrics` (`GPL-3.0-only`) for low-overhead MSPT histograms (`p50/p95/p99`), TPS, chunk queue depth, entity island ratios, and AntiCheat counters.
+- [ ] Harden network/session validation boundaries (handshake/packet bounds, secure defaults for telemetry/update-checker) and document `SECURITY.md` + dependency audit status.
+
+## Stage 06 — Release & Ecosystem
+- [ ] Upstream sync automation guide, public branding polish, SDK examples, published comparative benchmarks, and contributor guide.
+
+## Stage 07 — Advanced Research (Purple Layer — Deferred)
+- [ ] Regional tick execution R&D (only after Entity Islands scaling ceiling is measured).
+- [ ] Physics substeps R&D.
+- [ ] `Oxidium Verified` (TPM/TEE attestation + optional client mod) R&D.
