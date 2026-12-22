@@ -17,7 +17,8 @@
 | **03** | Targeted Optimizations (Orange) | **DONE** | `a5178a2c5` | `pumpkin-world` 423/423 PASS (incl. `stage_parity_hashes`), `entity_islands` 26/26 PASS, `pumpkin-headless-client-bot` 8/8 PASS, `cargo check -p pumpkin`, 3-run + 32-bot `oxidium-bench` (`idle_tick` -20.0%, `partition(256e/64p)` -11.8% p50 / -25.3% p99, 32-bot MSPT -10.6% p50) |
 | **04** | Plugin Security & Trust Boundaries (Green) | **DONE** | `e81960928` | `crates/oxidium-security` (clippy 0 warns, 5/5 tests), `pumpkin-config` (35/35 PASS), `pumpkin-core::plugin::tests` (30/30 PASS, incl. pre-`dlopen` default-deny native regression test), `cargo check -p pumpkin` |
 | **05** | Server Metrics, Security & Branding (Green) | **DONE** | `d45cf7791` | `crates/oxidium-metrics` (clippy 0 warns, 4/4 tests), `oxidium-anticheat` (6/6), `oxidium-security` (5/5), `pumpkin-config` (35/35), `pumpkin` (5/5), `cargo build -p pumpkin`, live boot test PASS (`390ms`, Oxidium banner, zero telemetry), `pumpkin-headless-client-bot` 8/8 PASS |
-| **06** | Charts & Contributor Guide (.docx) | **DONE** | *(pending commit)* | `docs/internal/generate_reports.py`, 4 high-DPI PNG charts in `docs/charts/` (visually verified), `docs/Oxidium_Contributor_Guide.docx` (698 KB) |
+| **06** | Charts & Contributor Guide (.docx) | **DONE** | `d1c615b52` | `docs/internal/generate_reports.py`, 4 high-DPI PNG charts in `docs/charts/` (visually verified), `docs/Oxidium_Contributor_Guide.docx` (698 KB) |
+| **07** | Public Release Readiness & CI | **IN PROGRESS** | *(pending commit)* | Live Java `26.4.1` client playtest PASS (`20.0 TPS`, `~7.18 ms MSPT`, Creative & Survival AntiCheat clean), new Oxidium `README.md`, Linux/Windows `release.yml`, `scripts/install.sh` + `oxidium.service`, `OxidiumMC/Oxidium` `v0.1.0-alpha` |
 
 ---
 
@@ -173,6 +174,20 @@ Stage 01 complete; see Stage 01 log below. Proceeding immediately to **Stage 02 
    - `03_chunk_pipeline.png` (77-chunk Overworld throughput, shift phase, fetch latency & RSS)
    - `04_anticheat_hotpath.png` (`oxidium-anticheat` 200k-iter `ns/op` + 0% FP + 3/3 exploit rejections)
 3. Generated formatted Contributor Guide Word document [docs/Oxidium_Contributor_Guide.docx](docs/Oxidium_Contributor_Guide.docx) embedding all 4 charts, 4-color architecture rules, dual-license crate matrix, Stage 00–05 verification summary, subsystem guidelines, build/test/upstream-sync commands, and an explicit list of unverified items.
+
+---
+
+## Stage 07 — Live Java 26.4.1 Playtest & Public GitHub Release Prep Log
+
+### Completed Actions
+1. **Live Human Minecraft Java `26.4.1` Client Playtest (`bench-fast`):**
+   - Verified with a live Minecraft Java `26.4.1` client connecting to Oxidium: sustained `20.0 TPS` and `~7.18 ms MSPT` during fast chunk loading.
+   - Verified clean AntiCheat behavior in both Creative and Survival modes without false-positive setbacks.
+2. **Public Repository & Release Infrastructure (`https://github.com/OxidiumMC/Oxidium`):**
+   - Replaced upstream `README.md` with Oxidium's engineering overview, 4-color architecture table, verified benchmarks with embedded charts, live playtest note, VPS Quick Start, documentation map, and Pumpkin attribution / dual-license boundary.
+   - Added cross-platform GitHub Actions release pipeline (`.github/workflows/release.yml`) for Linux `x86_64` and Windows `x86_64` (`bench-fast`), `SHA256SUMS.txt`, and `Oxidium_Contributor_Guide.docx` publication.
+   - Added VPS tester installer (`scripts/install.sh`, supporting prereleases and verifying SHA-256) and `systemd` service template (`scripts/oxidium.service`).
+
 
 
 
