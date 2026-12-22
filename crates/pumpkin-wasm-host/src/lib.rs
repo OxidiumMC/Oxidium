@@ -227,6 +227,10 @@ impl PluginLoader for NativeWitPluginLoader {
         false
     }
 
+    fn is_native_library(&self) -> bool {
+        true
+    }
+
     fn on_tick(&self, server: &Arc<Server>) {
         scheduler::tick(&self.task_scheduler, server);
     }

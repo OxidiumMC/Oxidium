@@ -14,9 +14,9 @@
 | **00** | Foundation & Audit | **DONE** | `38a0d9ac3` | `cargo check`, `cargo build -p pumpkin`, 2,361 upstream tests PASS, live boot test PASS (`1206ms`) |
 | **01** | Baseline | **DONE** | `9b57c2f48` | `oxidium-bench` (`bench-fast`, 3 runs + 32-bot run), `pumpkin-headless-client-bot` 8/8 PASS (`998ms`), raw JSON + `BASELINE.md` |
 | **02** | Native AntiCheat Skeleton (Green) | **DONE** | `ae54a7426` | `crates/oxidium-anticheat` (6/6 tests, clippy 0 warns), `pumpkin-core` play+player (67/67 PASS), `pumpkin-headless-client-bot` 8/8 PASS (`720ms`), `oxidium-bench` (`0.7–18.0 ns/op`, 0 FP, 3/3 exploit rejects) |
-| **03** | Targeted Optimizations (Orange) | **DONE** | *(pending commit)* | `pumpkin-world` 423/423 PASS (incl. `stage_parity_hashes`), `entity_islands` 26/26 PASS, `pumpkin-headless-client-bot` 8/8 PASS, `cargo check -p pumpkin`, 3-run + 32-bot `oxidium-bench` (`idle_tick` -20.0%, `partition(256e/64p)` -11.8% p50 / -25.3% p99, 32-bot MSPT -10.6% p50) |
-| **04** | Plugin Security & Trust Boundaries (Green) | **IN PROGRESS** | — | `crates/oxidium-security`, default-deny `NativeTrusted`, SHA-256 allowlist |
-| **05** | Server Metrics, Security & Branding (Green) | Pending | — | `crates/oxidium-metrics`, safe public branding, telemetry/security defaults |
+| **03** | Targeted Optimizations (Orange) | **DONE** | `a5178a2c5` | `pumpkin-world` 423/423 PASS (incl. `stage_parity_hashes`), `entity_islands` 26/26 PASS, `pumpkin-headless-client-bot` 8/8 PASS, `cargo check -p pumpkin`, 3-run + 32-bot `oxidium-bench` (`idle_tick` -20.0%, `partition(256e/64p)` -11.8% p50 / -25.3% p99, 32-bot MSPT -10.6% p50) |
+| **04** | Plugin Security & Trust Boundaries (Green) | **DONE** | *(pending commit)* | `crates/oxidium-security` (clippy 0 warns, 5/5 tests), `pumpkin-config` (35/35 PASS), `pumpkin-core::plugin::tests` (30/30 PASS, incl. pre-`dlopen` default-deny native regression test), `cargo check -p pumpkin` |
+| **05** | Server Metrics, Security & Branding (Green) | **IN PROGRESS** | — | `crates/oxidium-metrics`, safe public branding, telemetry/security defaults, `SECURITY.md` |
 
 ---
 
@@ -114,6 +114,28 @@ Stage 01 complete; see Stage 01 log below. Proceeding immediately to **Stage 02 
      - `partition(256e/64p)`: `p50 = 67.7 -> 59.7 µs` (**-11.8%**), `p95 = 85.4 -> 73.2 µs` (**-14.3%**), `p99 = 131.1 -> 97.9 µs` (**-25.3%**)
      - `bot-load (32 bots)`: MSPT `mean = 3.855 -> 3.567 ms` (**-7.5%** vs bare upstream, **-13.8%** vs Stage 02), `p50 = 3.774 -> 3.375 ms` (**-10.6%** vs bare upstream, **-17.8%** vs Stage 02), RSS `199.0 -> 194.2 MB` (**-4.2% RAM/bot**), `TPS = 20.00`, `>50ms = 0.0%`
      - `chunk-pipeline` (77 Overworld chunks): shift-phase throughput improved (`113.03 -> 113.86..127.67 chunks/s`; isolated 3-run median `115.55/s`, RSS `102.5 -> 94.2 MB`), while total 77-chunk wall-time stays bound (>95%) by terrain-generation math workers (within ±4% noise).
+
+---
+
+## Stage 04 — Plugin Security & Trust Boundaries Log
+
+### Completed Actions
+1. Created `crates/oxidium-security` (`GPL-3.0-only`, depends only on `serde`, `sha2`, `subtle`):
+   - `PluginTrustTier::{Wasm, NativeIsolated, NativeTrusted}`, `TrustedNativePlugin`, `PluginSecurityPolicy`, `PluginLoadDecision::{Allow, Deny}`, `SecurityDenialReason`.
+   - Constant-time SHA-256 digest matching (`subtle::ConstantTimeEq`), 64 MiB artifact size cap against pre-load OOM DoS, and `isolated_ipc` bounded framing (`OXIP` v1 header + `WorkerResourceBudget`) for future out-of-process native workers.
+2. Closed upstream unsigned native plugin bypass & wired default-deny native gating:
+   - `crates/pumpkin-core/src/plugin/loader/mod.rs`: added `PluginLoader::is_native_library(&self) -> bool`.
+   - `crates/pumpkin-core/src/plugin/loader/native.rs`: overrode `is_signed() -> false` (fixing the upstream bypass where `NativePluginLoader` inherited `true`!) and `is_native_library() -> true`.
+   - `crates/pumpkin-wasm-host/src/lib.rs`: overrode `NativeWitPluginLoader::is_native_library() -> true`.
+   - `crates/pumpkin-config/src/plugins.rs`: added `native_trusted_enabled: bool` (default `false`), `trusted_native_sha256: Vec<String>` (default empty), and set default `max_memory_mb: Some(256)` for WASM plugins.
+   - `crates/pumpkin-core/src/plugin/mod.rs`: enforced `PluginManager::check_native_security_policy` in both `load_plugins` and `start_loading_plugin` *before* `loader.load(path)` (blocking `dlopen`/`LoadLibrary` and static constructors on untrusted binaries).
+3. Verification results:
+   - `cargo clippy --no-deps -p oxidium-security -p pumpkin-config --all-targets` -> **PASS** (0 warnings).
+   - `cargo test -p oxidium-security -p pumpkin-config` -> **40/40 PASS** (`oxidium-security` 5/5 + `pumpkin-config` 35/35).
+   - `cargo check -p pumpkin` -> **PASS** (0 errors).
+   - `cargo test -p pumpkin-core --lib plugin::tests -- --test-threads=4` -> **30/30 PASS** (including `native_plugin_loader_reports_unsigned_and_native_tier` and `native_plugin_is_blocked_before_dlopen_by_default_policy`).
+   - *Not yet implemented/verified:* OS-level worker process spawning (Linux namespaces/seccomp/Landlock, Windows Job Objects) for `NativeIsolated` — bounded IPC framing & resource budget contract are ready for a dedicated future stage.
+
 
 
 

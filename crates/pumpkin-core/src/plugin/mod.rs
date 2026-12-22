@@ -1358,6 +1358,12 @@ impl PluginManager {
             let mut loader_found = false;
             for loader in &loaders {
                 if loader.can_load(&path) {
+                    if let Err(reason) = Self::check_native_security_policy(server, loader, &path) {
+                        error!("Blocked native plugin {:?}: {}", path, reason);
+                        self.mark_inactive(&path, None, PluginStatus::Failed(reason));
+                        loader_found = true;
+                        break;
+                    }
                     if Self::is_rejected_before_load(server, loader, &path) {
                         error!(
                             "Plugin file {:?} is unsigned or invalid and allow_unsigned is disabled in configuration, skipping.",
@@ -1745,6 +1751,12 @@ impl PluginManager {
             if loader.can_load(path) {
                 // A loader took it, so it is no longer waiting for one
                 self.unloaded_files.write().await.remove(path);
+
+                if let Err(reason) = Self::check_native_security_policy(server, loader, path) {
+                    error!("Blocked native plugin {:?}: {}", path, reason);
+                    self.mark_inactive(path, None, PluginStatus::Failed(reason.clone()));
+                    return Err(ManagerError::LoaderError(LoaderError::RuntimeError(reason)));
+                }
 
                 if Self::is_rejected_before_load(server, loader, path) {
                     self.mark_inactive(path, None, PluginStatus::Unsigned);
@@ -2165,6 +2177,40 @@ impl PluginManager {
             metadata.as_ref(),
             PluginStatus::Failed(err.to_string()),
         );
+    }
+
+    /// Enforces Oxidium's default-deny `NativeTrusted` security policy (SHA-256 pinning)
+    /// *before* `loader.load(path)` can call `dlopen` / `LoadLibrary`.
+    fn check_native_security_policy(
+        server: &Server,
+        loader: &Arc<dyn PluginLoader>,
+        path: &Path,
+    ) -> Result<(), String> {
+        if !loader.is_native_library() {
+            return Ok(());
+        }
+        let cfg = &server.advanced_config.plugins;
+        let policy = oxidium_security::PluginSecurityPolicy::from_native_allowlist(
+            cfg.native_trusted_enabled,
+            &cfg.trusted_native_sha256,
+            cfg.max_memory_mb,
+        );
+        match policy.evaluate_file(oxidium_security::PluginTrustTier::NativeTrusted, path) {
+            oxidium_security::PluginLoadDecision::Allow {
+                sha256,
+                matched_label,
+                ..
+            } => {
+                info!(
+                    "Verified trusted native plugin {:?} (sha256={}, entry={})",
+                    path,
+                    sha256,
+                    matched_label.as_deref().unwrap_or("unpinned")
+                );
+                Ok(())
+            }
+            oxidium_security::PluginLoadDecision::Deny(reason) => Err(reason.to_string()),
+        }
     }
 
     /// Records why a plugin file is not running, so it can be reported and not only logged.

@@ -1,0 +1,18 @@
+[package]
+name = "oxidium-security"
+description = "Plugin trust-tier policy, SHA-256 native allowlisting, and isolated worker IPC framing for Oxidium"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
+serde.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -59,6 +59,15 @@ pub struct PluginsConfig {
     /// Whether Pumpkin should verify WASM plugin signatures before loading.
     #[toml(default = Self::default().verify_signatures)]
     pub verify_signatures: bool,
+    /// Whether in-process native shared library plugins (`.dll`/`.so`/`.dylib`) are
+    /// permitted to load. Disabled by default (`false`) for defense in depth; when
+    /// enabled, every native library must match an entry in `trusted_native_sha256`.
+    #[toml(default = Self::default().native_trusted_enabled)]
+    pub native_trusted_enabled: bool,
+    /// SHA-256 hex allowlist required for in-process native plugins when
+    /// `native_trusted_enabled = true`.
+    #[toml(default = Self::default().trusted_native_sha256)]
+    pub trusted_native_sha256: Vec<String>,
 }
 
 impl Default for PluginsConfig {
@@ -72,9 +81,11 @@ impl Default for PluginsConfig {
             blocked_permissions: Vec::new(),
             inherit_env: false,
             loopback_only: false,
-            max_memory_mb: None,
+            max_memory_mb: Some(256),
             overrides: HashMap::new(),
             verify_signatures: true,
+            native_trusted_enabled: false,
+            trusted_native_sha256: Vec::new(),
         }
     }
 }
@@ -138,9 +149,11 @@ mod tests {
         assert!(config.blocked_permissions.is_empty());
         assert!(!config.inherit_env);
         assert!(!config.loopback_only);
-        assert_eq!(config.max_memory_mb, None);
+        assert_eq!(config.max_memory_mb, Some(256));
         assert!(config.overrides.is_empty());
         assert!(config.verify_signatures);
+        assert!(!config.native_trusted_enabled);
+        assert!(config.trusted_native_sha256.is_empty());
     }
 
     #[test]

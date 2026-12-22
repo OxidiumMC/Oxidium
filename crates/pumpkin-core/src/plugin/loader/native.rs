@@ -93,6 +93,16 @@ impl PluginLoader for NativePluginLoader {
         !cfg!(target_os = "windows")
     }
 
+    fn is_signed(&self, _path: &Path) -> bool {
+        // Legacy in-process native libraries carry no cryptographic signature;
+        // never bypass `allow_unsigned = false` via the trait default.
+        false
+    }
+
+    fn is_native_library(&self) -> bool {
+        true
+    }
+
     fn binding_language(&self, _data: &(dyn Any + Send + Sync)) -> Option<String> {
         Some("native".to_string())
     }

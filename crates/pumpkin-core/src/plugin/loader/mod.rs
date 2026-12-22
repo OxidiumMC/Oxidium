@@ -57,6 +57,12 @@ pub trait PluginLoader: Send + Sync {
         true
     }
 
+    /// Whether this loader maps an OS-native shared library (`.dll` / `.so` / `.dylib`) into the
+    /// server process address space and therefore must pass Oxidium's `NativeTrusted` SHA-256 gate.
+    fn is_native_library(&self) -> bool {
+        false
+    }
+
     /// Called once per server tick for loaders that run work of their own, like scheduled plugin tasks.
     fn on_tick(&self, _server: &Arc<Server>) {}
 

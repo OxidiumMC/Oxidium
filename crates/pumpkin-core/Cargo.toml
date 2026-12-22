@@ -14,6 +14,7 @@ doctest = false
 # pumpkin
 arc-swap.workspace = true
 oxidium-anticheat.workspace = true
+oxidium-security.workspace = true
 rayon.workspace = true
 pumpkin-util.workspace = true
 pumpkin-auth.workspace = true

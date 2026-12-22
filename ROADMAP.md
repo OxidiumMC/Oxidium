@@ -26,9 +26,9 @@ Each stage has a single logical goal, separate small commits, automated verifica
 - [x] Re-run identical benchmarks and record before/after deltas in `PROGRESS.md` and `BENCHMARKS.md`.
 
 ## Stage 04 — Plugin Security & Trust Boundaries (Green Layer)
-- [ ] Create `crates/oxidium-security` (`GPL-3.0-only`) defining plugin trust tiers (`Wasm`, `NativeIsolated`, `NativeTrusted`), SHA-256 hash allowlist verification, capability policy, and resource limit defaults.
-- [ ] Fix upstream security gap where legacy `NativePluginLoader` is active by default and inherits `is_signed() -> true`. Disable in-process `NativeTrusted` by default; require explicit per-plugin SHA-256 approval.
-- [ ] Add secure defaults & validation tests; lay clean IPC protocol scaffolding for out-of-process `NativeIsolated` workers.
+- [x] Create `crates/oxidium-security` (`GPL-3.0-only`) defining plugin trust tiers (`Wasm`, `NativeIsolated`, `NativeTrusted`), SHA-256 hash allowlist verification (`subtle` constant-time compare), capability policy, and resource limit defaults (`256 MB` WASM ceiling).
+- [x] Fix upstream security gap where legacy `NativePluginLoader` is active by default and inherits `is_signed() -> true`. Disable in-process `NativeTrusted` by default (`native_trusted_enabled = false`); require explicit per-plugin SHA-256 approval *before* `dlopen` / `LoadLibrary`.
+- [x] Add secure defaults & validation tests (`oxidium-security` 5/5, `pumpkin-config` 35/35, `pumpkin-core::plugin::tests` 30/30 PASS); lay bounded IPC protocol framing (`isolated_ipc`) for out-of-process `NativeIsolated` workers.
 
 ## Stage 05 — Server Security & Observability (Green Layer)
 - [ ] Create `crates/oxidium-metrics` (`GPL-3.0-only`) for low-overhead MSPT histograms (`p50/p95/p99`), TPS, chunk queue depth, entity island ratios, and AntiCheat counters.

@@ -1300,3 +1300,43 @@ async fn topological_sort_skips_only_the_broken_plugin() {
         )]
     );
 }
+
+#[test]
+fn native_plugin_loader_reports_unsigned_and_native_tier() {
+    let loader = loader::native::NativePluginLoader;
+    let dummy = Path::new("untrusted.dll");
+    assert!(!loader.is_signed(dummy));
+    assert!(loader.is_native_library());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn native_plugin_is_blocked_before_dlopen_by_default_policy() {
+    let world = tempfile::tempdir().unwrap();
+    let loader = Arc::new(TestLoader::default());
+    let server = test_server(&world, loader).await;
+
+    let ext = if cfg!(target_os = "windows") {
+        "dll"
+    } else if cfg!(target_os = "macos") {
+        "dylib"
+    } else {
+        "so"
+    };
+    let native_path = world.path().join(format!("untrusted_native.{ext}"));
+    std::fs::write(&native_path, b"not-a-real-binary").unwrap();
+
+    let err = server
+        .plugin_manager
+        .try_load_plugin(&server, &native_path)
+        .await
+        .unwrap_err();
+    match err {
+        ManagerError::LoaderError(LoaderError::RuntimeError(msg)) => {
+            assert!(
+                msg.contains("disabled by default"),
+                "expected Oxidium default-deny native message, got: {msg}"
+            );
+        }
+        other => panic!("expected pre-dlopen RuntimeError denial, got: {other:?}"),
+    }
+}
