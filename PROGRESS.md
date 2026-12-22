@@ -18,7 +18,7 @@
 | **04** | Plugin Security & Trust Boundaries (Green) | **DONE** | `e81960928` | `crates/oxidium-security` (clippy 0 warns, 5/5 tests), `pumpkin-config` (35/35 PASS), `pumpkin-core::plugin::tests` (30/30 PASS, incl. pre-`dlopen` default-deny native regression test), `cargo check -p pumpkin` |
 | **05** | Server Metrics, Security & Branding (Green) | **DONE** | `d45cf7791` | `crates/oxidium-metrics` (clippy 0 warns, 4/4 tests), `oxidium-anticheat` (6/6), `oxidium-security` (5/5), `pumpkin-config` (35/35), `pumpkin` (5/5), `cargo build -p pumpkin`, live boot test PASS (`390ms`, Oxidium banner, zero telemetry), `pumpkin-headless-client-bot` 8/8 PASS |
 | **06** | Charts & Contributor Guide (.docx) | **DONE** | `d1c615b52` | `docs/internal/generate_reports.py`, 4 high-DPI PNG charts in `docs/charts/` (visually verified), `docs/Oxidium_Contributor_Guide.docx` (698 KB) |
-| **07** | Public Release Readiness & CI | **IN PROGRESS** | *(pending commit)* | Live Java `26.4.1` client playtest PASS (`20.0 TPS`, `~7.18 ms MSPT`, Creative & Survival AntiCheat clean), new Oxidium `README.md`, Linux/Windows `release.yml`, `scripts/install.sh` + `oxidium.service`, `OxidiumMC/Oxidium` `v0.1.0-alpha` |
+| **07** | Public Release Readiness & CI | **DONE** | `839b20e8a`, `5267f5a83` | Live Java `26.4.1` client playtest PASS (`20.0 TPS`, `~7.18 ms MSPT`, Creative & Survival AntiCheat clean), new Oxidium `README.md`, Linux/Windows `release.yml`, `scripts/install.sh` + `oxidium.service`, published to `OxidiumMC/Oxidium` (`v0.1.0-alpha`) |
 
 ---
 

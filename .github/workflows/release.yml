@@ -1,3 +1,4 @@
+# Oxidium cross-platform release workflow (Linux x86_64 + Windows x86_64)
 name: Oxidium Release
 
 on:
