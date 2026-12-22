@@ -1,236 +1,179 @@
-name: Release
+name: Oxidium Release
 
 on:
   push:
     tags:
-      - "*"
-      - "!nightly"
-      - "!nightly*"
-      - "!canary"
-      - "!canary*"
+      - "v*"
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release Tag name (optional, defaults to Cargo.toml version)"
+        description: "Release tag name (e.g. v0.1.0-alpha; defaults to pushed tag or v0.1.0-alpha)"
         required: false
         type: string
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
-  CARGO_BUILD_JOBS: "2"
-  RUSTFLAGS: "-Dwarnings"
-  # Fat LTO OOMs 16 GB GitHub Linux runners and approaches the 4h timeout on 7 GB macOS runners.
-  CARGO_PROFILE_RELEASE_LTO: thin
 
 jobs:
-  build_release:
-    name: Build & Sign Release
+  build:
+    name: Build (${{ matrix.artifact_name }})
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            arch: X64
-          - os: ubuntu-latest
-            arch: X64-v3
-            rustflags: -C target-cpu=x86-64-v3
-          - os: ubuntu-26.04-arm
-            arch: ARM64
+          - os: ubuntu-24.04
+            artifact_name: oxidium-linux-x86_64
+            bin_path: target/bench-fast/pumpkin
           - os: windows-latest
-            arch: X64
-          - os: windows-latest
-            arch: X64-v3
-            rustflags: -C target-cpu=x86-64-v3
-          - os: windows-11-arm
-            arch: ARM64
-          - os: macos-latest
-            arch: ARM64
-    env:
-      RUSTFLAGS: -Dwarnings ${{ matrix.rustflags }}
+            artifact_name: oxidium-windows-x86_64.exe
+            bin_path: target/bench-fast/pumpkin.exe
+
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - run: rustup update stable && rustup default stable
-      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.arch }}
+          key: ${{ matrix.artifact_name }}-bench-fast
 
-      - name: Build Release
+      - name: Build Oxidium (bench-fast)
         shell: bash
-        run: cargo build --verbose --release
+        run: cargo build --profile bench-fast -p pumpkin
 
-      - name: Prepare artifacts
+      - name: Stage release binary
         shell: bash
         run: |
           mkdir -p dist
-          EXT=""
-          if [ "${{ runner.os }}" == "Windows" ]; then EXT=".exe"; fi
-          cp "target/release/pumpkin$EXT" "dist/pumpkin-${{ matrix.arch }}-${{ runner.os }}$EXT"
+          cp "${{ matrix.bin_path }}" "dist/${{ matrix.artifact_name }}"
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            chmod +x "dist/${{ matrix.artifact_name }}"
+          fi
+          ls -lh "dist/${{ matrix.artifact_name }}"
 
-      - name: Upload unsigned Windows executable
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v7
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: unsigned-${{ matrix.arch }}-${{ runner.os }}
-          path: dist/pumpkin-*
+          name: ${{ matrix.artifact_name }}
+          path: dist/${{ matrix.artifact_name }}
           retention-days: 14
 
-      - name: Export executable
-        if: runner.os != 'Windows'
-        uses: actions/upload-artifact@v7
-        with:
-          name: pumpkin-${{ matrix.arch }}-${{ runner.os }}
-          compression-level: 9
-          path: dist/pumpkin-*
-
-  sign_windows_release:
-    name: Sign Windows release
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
     permissions:
-      actions: read
-    needs: build_release
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        include:
-          - os: windows-latest
-            arch: X64
-          - os: windows-latest
-            arch: X64-v3
-          - os: windows-11-arm
-            arch: ARM64
+      contents: write
+
     steps:
-      - name: Find unsigned artifact
-        id: artifact
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Prepare SHA256SUMS and documentation assets
+        shell: bash
+        run: |
+          chmod +x release-assets/oxidium-linux-x86_64
+          cp docs/Oxidium_Contributor_Guide.docx release-assets/Oxidium_Contributor_Guide.docx
+          (
+            cd release-assets
+            sha256sum oxidium-linux-x86_64 oxidium-windows-x86_64.exe Oxidium_Contributor_Guide.docx > SHA256SUMS.txt
+          )
+          echo "=== Release Assets ==="
+          ls -lh release-assets
+          echo "=== SHA256SUMS.txt ==="
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT_NAME: unsigned-${{ matrix.arch }}-${{ runner.os }}
+          INPUT_TAG: ${{ inputs.tag_name }}
         run: |
-          ARTIFACT_ID=$(gh api \
-            "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
-            --jq '.artifacts | map(select(.name == env.ARTIFACT_NAME and .expired == false)) | first.id')
-          test -n "$ARTIFACT_ID"
-          echo "id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
 
-      - name: Submit SignPath signing request
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
-          organization-id: '${{ secrets.SIGNPATH_ORGANIZATION_ID }}'
-          project-slug: '${{ secrets.SIGNPATH_PROJECT_SLUG }}'
-          signing-policy-slug: '${{ secrets.SIGNPATH_RELEASE_SIGNING_POLICY_SLUG || secrets.SIGNPATH_SIGNING_POLICY_SLUG }}'
-          github-artifact-id: '${{ steps.artifact.outputs.id }}'
-          wait-for-completion: true
-          output-artifact-directory: dist/
-
-      - name: Export signed executable
-        uses: actions/upload-artifact@v7
-        with:
-          name: pumpkin-${{ matrix.arch }}-${{ runner.os }}
-          compression-level: 9
-          path: dist/pumpkin-*
-
-  build_android_release:
-    name: Build project in release for Android (AArch64)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: nttld/setup-ndk@v1
-        with:
-          ndk-version: r30
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk
-      - uses: Swatinem/rust-cache@v2
-      - name: Build Release with cargo ndk
-        env:
-          CARGO_NDK_PLATFORM: 24
-        run: cargo ndk -t arm64-v8a build --release --locked
-      - name: Prepare artifacts
-        shell: bash
-        run: |
-          mkdir -p dist
-          cp "target/aarch64-linux-android/release/pumpkin" "dist/pumpkin-aarch64-android"
-      - name: Export executable
-        uses: actions/upload-artifact@v7
-        with:
-          name: pumpkin-aarch64-android
-          compression-level: 9
-          path: dist/pumpkin-aarch64-android
-
-  publish_release:
-    name: Publish GitHub Release
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    needs: [build_release, sign_windows_release, build_android_release]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      - name: Determine tag name
-        id: tag
-        shell: bash
-        run: |
-          if [ -n "${{ github.event.inputs.tag_name }}" ]; then
-            TAG="${{ github.event.inputs.tag_name }}"
-          elif [ "${{ github.ref_type }}" == "tag" ]; then
-            TAG="${{ github.ref_name }}"
+          if [ -n "${INPUT_TAG:-}" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
           else
-            VERSION=$(awk -F '"' '/^version/ {print $2}' Cargo.toml)
-            TAG="${VERSION}"
+            TAG="v0.1.0-alpha"
           fi
-          echo "tag_name=${TAG}" >> $GITHUB_OUTPUT
-          echo "Determined release tag: ${TAG}"
 
-      - name: Download prebuilt binary artifacts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: "pumpkin-*"
-          path: dist/
-          merge-multiple: true
+          PRERELEASE_FLAG=""
+          if [[ "$TAG" =~ -(alpha|beta|rc) ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
 
-      - name: Generate Checksums
-        shell: bash
-        run: |
-          cd dist
-          sha256sum pumpkin-* > checksums.sha256
-          b2sum pumpkin-* > checksums.b2
-          cat checksums.sha256 checksums.b2
+          {
+            echo "## Oxidium ${TAG}"
+            echo ""
+            cat <<'NOTES_PART1'
+          **Forged in Rust. Engineered for performance.**
+          Minecraft Java Edition `26.4.1` (Protocol `779`) | Derived from Pumpkin (`f4680c146`) | License: `GPL-3.0-only` (SDK: `MIT OR Apache-2.0`)
 
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: dist/pumpkin-*
+          ### Highlights
+          - Core-integrated Native AntiCheat (`oxidium-anticheat`, pre-mutation `Allow / Adjust / Reject`, `0.7-18.0 ns/op`, zero global locks / heap allocations)
+          - Default-deny in-process native plugins with pre-`dlopen` constant-time SHA-256 allowlist (`oxidium-security`) and `256 MiB` default WASM memory ceiling
+          - Targeted `EntityIslands`, tick-loop, and `GenerationSchedule` optimizations (`-10.6% p50 MSPT` at 32 bots with AntiCheat ON, `20.00 TPS`)
+          - Lock-free rolling MSPT/TPS & security observability (`oxidium-metrics`) and zero default external telemetry
 
-      - name: Install cosign
-        uses: sigstore/cosign-installer@v4.1.4
+          ### Quick Start — Linux VPS (x86_64)
+          ```bash
+          NOTES_PART1
+            echo "curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/oxidium/scripts/install.sh | bash"
+            echo 'cd ~/oxidium-server && ./oxidium'
+            cat <<'NOTES_PART2'
+          ```
 
-      - name: Sign checksums
-        shell: bash
-        run: |
-          cd dist
-          for file in checksums.sha256 checksums.b2; do
-            cosign sign-blob --yes --bundle "${file}.sigstore.json" "${file}"
-          done
+          ### Quick Start — Windows (x86_64)
+          1. Download `oxidium-windows-x86_64.exe` and `SHA256SUMS.txt` below.
+          2. Verify SHA-256: `Get-FileHash oxidium-windows-x86_64.exe -Algorithm SHA256`
+          3. Run `.\oxidium-windows-x86_64.exe` inside a dedicated server folder (default port `25565/tcp`).
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ steps.tag.outputs.tag_name }}
-          name: Release ${{ steps.tag.outputs.tag_name }}
-          files: |
-            dist/pumpkin*
-            dist/checksums.sha256
-            dist/checksums.b2
-            dist/checksums.*.sigstore.json
-          generate_release_notes: true
+          ### Included Assets
+          - `oxidium-linux-x86_64` — Linux x86_64 optimized server binary (`bench-fast`, glibc)
+          - `oxidium-windows-x86_64.exe` — Windows x86_64 optimized server binary (`bench-fast`)
+          - `SHA256SUMS.txt` — SHA-256 checksums for all release assets
+          - `Oxidium_Contributor_Guide.docx` — Architecture, dual-license boundaries, and reproducible benchmark report
+          NOTES_PART2
+          } > release-notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              release-assets/oxidium-linux-x86_64 \
+              release-assets/oxidium-windows-x86_64.exe \
+              release-assets/SHA256SUMS.txt \
+              release-assets/Oxidium_Contributor_Guide.docx \
+              --clobber
+            gh release edit "$TAG" --title "Oxidium ${TAG}" --notes-file release-notes.md $PRERELEASE_FLAG
+          else
+            gh release create "$TAG" \
+              release-assets/oxidium-linux-x86_64 \
+              release-assets/oxidium-windows-x86_64.exe \
+              release-assets/SHA256SUMS.txt \
+              release-assets/Oxidium_Contributor_Guide.docx \
+              --title "Oxidium ${TAG}" \
+              --notes-file release-notes.md \
+              $PRERELEASE_FLAG
+          fi

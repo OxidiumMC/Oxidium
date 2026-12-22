@@ -1,0 +1,36 @@
+# Oxidium Minecraft Server — systemd Service Unit
+#
+# Example installation on Ubuntu / Debian VPS:
+#   sudo useradd -r -m -d /opt/oxidium -s /usr/sbin/nologin oxidium
+#   sudo OXIDIUM_DIR=/opt/oxidium bash -c 'curl -fsSL https://raw.githubusercontent.com/OxidiumMC/Oxidium/oxidium/scripts/install.sh | bash'
+#   sudo chown -R oxidium:oxidium /opt/oxidium
+#   sudo cp oxidium.service /etc/systemd/system/oxidium.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now oxidium
+#   sudo journalctl -u oxidium -f
+
+[Unit]
+Description=Oxidium Minecraft Server (Rust)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=oxidium
+Group=oxidium
+WorkingDirectory=/opt/oxidium
+ExecStart=/opt/oxidium/oxidium
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=30
+LimitNOFILE=65535
+
+# Basic process hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
