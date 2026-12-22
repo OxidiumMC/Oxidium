@@ -29,6 +29,7 @@ members = [
     "tools/pumpkin-codegen",
     "tools/pumpkin-fuzzer",
     "tools/pumpkin-headless-client-bot",
+    "tools/oxidium-bench",
 ]
 
 # [workspace.lints.rust]
@@ -154,6 +155,12 @@ debug = true
 [profile.profiling]
 inherits = "release"
 debug = true
+strip = false
+
+[profile.bench-fast]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
 strip = false
 
 [profile.dev]

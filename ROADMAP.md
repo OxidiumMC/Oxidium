@@ -10,9 +10,9 @@ Each stage has a single logical goal, separate small commits, automated verifica
 - [ ] Apply safe, minimal public branding plan (kept strictly separate from inherited internal identifiers).
 
 ## Stage 01 — Baseline
-- [ ] Create reproducible benchmark suite (`tools/oxidium-bench` + existing Criterion benches in `crates/pumpkin-world/benches/`).
-- [ ] Run unmodified upstream benchmarks: TPS, MSPT `p50/p95/p99`, ticks > 50 ms, RAM, CPU, chunk generation/pipeline throughput & latency, Entity Islands planning overhead, headless multi-bot scenarios.
-- [ ] Record raw reproducible numbers and machine/commit metadata in `docs/internal/BASELINE.md` and `BENCHMARKS.md`.
+- [x] Create reproducible benchmark suite (`tools/oxidium-bench` + existing Criterion benches in `crates/pumpkin-world/benches/`).
+- [x] Run unmodified upstream benchmarks: TPS, MSPT `p50/p95/p99`, ticks > 50 ms, RAM, CPU, chunk generation/pipeline throughput & latency, Entity Islands planning overhead, headless multi-bot scenarios.
+- [x] Record raw reproducible numbers and machine/commit metadata in `docs/internal/BASELINE.md` and `BENCHMARKS.md`.
 
 ## Stage 02 — Native AntiCheat Skeleton (Green Layer)
 - [ ] Design and create `crates/oxidium-anticheat` (`GPL-3.0-only`) with clean pre-mutation contract: `CheckVerdict::{Allow, Reject, Adjust}`.

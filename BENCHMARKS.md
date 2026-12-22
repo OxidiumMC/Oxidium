@@ -33,17 +33,26 @@
 
 *Tables below are populated during Stage 01 (Baseline) and Stage 03 (Targeted Optimizations).*
 
-### 4.1 Tick Loop & Entity Islands (B3 / B4)
+### 4.1 Tick Loop, Entity Islands & Live Multi-Bot Load (B3 / B4)
 
-| Metric | Upstream Baseline (`f4680c146`) | After Stage 02 (AntiCheat) | After Stage 03 (Optimized) | Delta (Stage 03 vs Baseline) |
+| Metric | Upstream Baseline (`38a0d9ac3` / `f4680c146`) | After Stage 02 (AntiCheat) | After Stage 03 (Optimized) | Delta (Stage 03 vs Baseline) |
 | :--- | :---: | :---: | :---: | :---: |
-| *Pending Stage 01 run* | — | — | — | — |
+| `partition(256e/64p)` p50 / p99 (µs) | 67.7 / 131.1 | *pending* | *pending* | — |
+| `world_tick(256e)` p50 / p99 (ms) | 0.084 / 4.706 | *pending* | *pending* | — |
+| `world_tick(512e)` p50 / p99 (ms) | 0.092 / 9.788 | *pending* | *pending* | — |
+| `bot-load (12 bots)` MSPT p50 / p95 / p99 (ms) | 1.107 / 1.867 / 2.099 | *pending* | *pending* | — |
+| `bot-load (32 bots)` MSPT p50 / p95 / p99 (ms) | 3.774 / 5.598 / 6.061 | *pending* | *pending* | — |
+| `bot-load (12 bots)` TPS / >50ms | 20.00 / 0.0% | *pending* | *pending* | — |
+| `bot-load (32 bots)` RSS / RAM per bot | 199.0 MB / 4.03 MB | *pending* | *pending* | — |
 
-### 4.2 Chunk Pipeline & Scheduler (B1 / B2)
+### 4.2 Chunk Pipeline & Scheduler (B1 / B2 — 77 Full Overworld Chunks, `Seed(42)`)
 
-| Metric | Upstream Baseline (`f4680c146`) | After Stage 03 (Optimized) | Delta |
+| Metric | Upstream Baseline (`38a0d9ac3` / `f4680c146`) | After Stage 03 (Optimized) | Delta |
 | :--- | :---: | :---: | :---: |
-| *Pending Stage 01 run* | — | — | — |
+| Total Time (77 chunks, ms) | 758.2 | *pending* | — |
+| Throughput (chunks/s) | 101.56 | *pending* | — |
+| Chunk Fetch Latency p50 / p95 / p99 (ms) | 385.6 / 511.2 / 511.9 | *pending* | — |
+| Peak RSS (MB) | 102.5 | *pending* | — |
 
 ### 4.3 AntiCheat Hot-Path Overhead (B5)
 

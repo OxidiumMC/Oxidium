@@ -11,9 +11,9 @@
 
 | Stage | Title | Status | Commit SHA | Verification |
 | :--- | :--- | :--- | :--- | :--- |
-| **00** | Foundation & Audit | **DONE** | *(pending commit)* | `cargo check`, `cargo build -p pumpkin`, 2,361 upstream tests PASS, live boot test PASS (`1206ms`) |
-| **01** | Baseline | **NEXT** | — | Reproducible benchmarks on unmodified upstream (`docs/internal/BASELINE.md`) |
-| **02** | Native AntiCheat Skeleton (Green) | Pending | — | `crates/oxidium-anticheat` + pre-mutation hooks in `pumpkin-core` |
+| **00** | Foundation & Audit | **DONE** | `38a0d9ac3` | `cargo check`, `cargo build -p pumpkin`, 2,361 upstream tests PASS, live boot test PASS (`1206ms`) |
+| **01** | Baseline | **DONE** | *(pending commit)* | `oxidium-bench` (`bench-fast`, 3 runs + 32-bot run), `pumpkin-headless-client-bot` 8/8 PASS (`998ms`), raw JSON + `BASELINE.md` |
+| **02** | Native AntiCheat Skeleton (Green) | **IN PROGRESS** | — | `crates/oxidium-anticheat` + pre-mutation hooks in `pumpkin-core` |
 | **03** | Targeted Optimizations (Orange) | Pending | — | Measured hot-path fixes in `GenerationSchedule` & `EntityIslands` / tick loop + before/after benches |
 | **04** | Plugin Security & Trust Boundaries (Green) | Pending | — | `crates/oxidium-security`, default-deny `NativeTrusted`, SHA-256 allowlist |
 | **05** | Server Metrics, Security & Branding (Green) | Pending | — | `crates/oxidium-metrics`, safe public branding, telemetry/security defaults |
@@ -43,4 +43,21 @@
    - [NOTICE.md](NOTICE.md), [AGENTS.md](AGENTS.md), [VISION.md](VISION.md), [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [ANTICHEAT.md](ANTICHEAT.md), [PLUGIN_SYSTEM.md](PLUGIN_SYSTEM.md), [THREAT_MODEL.md](THREAT_MODEL.md), [BENCHMARKS.md](BENCHMARKS.md), [UPSTREAM.md](UPSTREAM.md), [DECISIONS.md](DECISIONS.md), [PROGRESS.md](PROGRESS.md).
 
 ### Next Action
-Proceed immediately to **Stage 01 — Baseline**: build reproducible benchmark runner (`tools/oxidium-bench`) + run existing `pumpkin-world` Criterion benches and headless multi-bot load tests on unmodified upstream code, capturing raw metrics in `docs/internal/BASELINE.md`.
+Stage 01 complete; see Stage 01 log below. Proceeding immediately to **Stage 02 — Native AntiCheat Skeleton**.
+
+---
+
+## Stage 01 — Baseline Log
+
+### Completed Actions
+1. Added `tools/oxidium-bench` (`GPL-3.0-only`) and `[profile.bench-fast]` (`opt-level = 3`, `lto = "thin"`, `codegen-units = 16`) to root `Cargo.toml`.
+2. Verified `cargo clippy --no-deps -p oxidium-bench --all-targets` (`CLIPPY_EXIT=0`, zero warnings).
+3. Ran 3 full baseline passes (`baseline_upstream_run1..3.json`) plus a 32-bot scaling pass (`baseline_upstream_32bots.json`) on unmodified upstream code (`38a0d9ac3` / `f4680c146`):
+   - `tick-floor` median: `idle_tick p50 = 43.4 µs`, `p95 = 58.8 µs`, `p99 = 120.1 µs`; `update_tick_times p50 = 0.10 µs`.
+   - `entity-islands` median: `partition(256e/64p) p50 = 67.7 µs`, `p99 = 131.1 µs`; `world_tick(512e) p50 = 0.092 ms`, `p95 = 2.458 ms`, `p99 = 9.788 ms` (105x tail spike!).
+   - `chunk-pipeline` (77 full Overworld chunks, Seed 42) median: `758.2 ms` (`101.56 chunks/s`, latency `p50 = 385.6 ms`, `p99 = 511.9 ms`, RSS `102.5 MB`).
+   - `bot-load (12 bots, 200 ticks, 2400 move packets)` median: login `81.1 ms`, MSPT `mean = 1.056 ms`, `p50 = 1.107 ms`, `p95 = 1.867 ms`, `p99 = 2.099 ms`, `TPS = 20.00`, `>50ms = 0.0%`, RSS `151.6 MB` (`5.01 MB/bot`).
+   - `bot-load (32 bots, 200 ticks, 6400 move packets)`: login `169.2 ms`, MSPT `mean = 3.855 ms`, `p50 = 3.774 ms`, `p95 = 5.598 ms`, `p99 = 6.061 ms`, `TPS = 20.00`, RSS `199.0 MB` (`4.03 MB/bot`).
+4. Ran official `tools/pumpkin-headless-client-bot` integration suite: **8/8 PASS in 998ms** (`BOT_SUITE_EXIT=0`).
+5. Recorded full raw results and data-driven Stage 03 bottleneck targets in [docs/internal/BASELINE.md](docs/internal/BASELINE.md) and [BENCHMARKS.md](BENCHMARKS.md).
+

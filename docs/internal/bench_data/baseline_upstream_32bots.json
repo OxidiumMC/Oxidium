@@ -1,0 +1,30 @@
+{
+  "label": "upstream-baseline-32bots",
+  "git_commit": "38a0d9ac3",
+  "build_profile": "optimized",
+  "logical_cpus": 12,
+  "total_memory_gib": 31.926860809326172,
+  "tick_floor": null,
+  "entity_islands": null,
+  "chunk_pipeline": null,
+  "bot_load": {
+    "bot_count": 32,
+    "measured_ticks": 200,
+    "login_ms": 169.2132,
+    "packets_sent": 6400,
+    "mspt": {
+      "samples": 200,
+      "mean_ms": 3.8553299999999995,
+      "p50_ms": 3.7741,
+      "p95_ms": 5.5977,
+      "p99_ms": 6.0614,
+      "max_ms": 6.8008,
+      "over_50ms_count": 0,
+      "over_50ms_pct": 0.0,
+      "effective_tps": 20.0
+    },
+    "rss_before_mb": 69.9375,
+    "rss_after_mb": 198.96875,
+    "rss_delta_per_bot_mb": 4.0322265625
+  }
+}
