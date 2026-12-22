@@ -183,6 +183,8 @@ pub struct Server {
     pub tick_rate_manager: Arc<ServerTickRateManager>,
     /// Core-integrated Oxidium AntiCheat policy (immutable on hot path, zero lock).
     pub anticheat_config: oxidium_anticheat::AntiCheatConfig,
+    /// Lock-free Oxidium observability metrics (rolling MSPT percentiles, AntiCheat & security counters).
+    pub metrics: oxidium_metrics::ServerMetrics,
     /// Stores the duration of the last 100 ticks for performance analysis
     pub tick_times_nanos: std::sync::Mutex<[i64; 100]>,
     /// Aggregated tick times for efficient rolling average calculation
@@ -423,6 +425,7 @@ impl Server {
             white_list,
             tick_rate_manager,
             anticheat_config: oxidium_anticheat::AntiCheatConfig::default(),
+            metrics: oxidium_metrics::ServerMetrics::new(),
             tick_times_nanos: std::sync::Mutex::new([0; 100]),
             aggregated_tick_times_nanos: AtomicI64::new(0),
             tick_count: AtomicI32::new(0),
@@ -2043,6 +2046,8 @@ impl Server {
 
     /// Updates the tick time statistics with the duration of the last tick.
     pub fn update_tick_times(&self, tick_duration_nanos: i64) {
+        self.metrics
+            .record_tick_nanos(tick_duration_nanos.max(0) as u64);
         let tick_count = self.tick_count.fetch_add(1, Ordering::Relaxed);
         let index = (tick_count % 100) as usize;
 

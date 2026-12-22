@@ -7,7 +7,7 @@ Each stage has a single logical goal, separate small commits, automated verifica
 - [x] Audit all 28 Cargo workspace members (+ `crates/pumpkin-plugin-wit`), `AGENTS.md`, networking, chunk pipeline (`GenerationSchedule`), tick loop, `Entity Islands`, plugin system, and licenses.
 - [x] Build unmodified upstream (`cargo build -p pumpkin`), run unit tests, and execute live boot test.
 - [x] Write technical audit report (`docs/internal/AUDIT.md`), `NOTICE.md`, and core repository context docs.
-- [ ] Apply safe, minimal public branding plan (kept strictly separate from inherited internal identifiers).
+- [x] Apply safe, minimal public branding plan (kept strictly separate from inherited internal identifiers).
 
 ## Stage 01 — Baseline
 - [x] Create reproducible benchmark suite (`tools/oxidium-bench` + existing Criterion benches in `crates/pumpkin-world/benches/`).
@@ -31,11 +31,12 @@ Each stage has a single logical goal, separate small commits, automated verifica
 - [x] Add secure defaults & validation tests (`oxidium-security` 5/5, `pumpkin-config` 35/35, `pumpkin-core::plugin::tests` 30/30 PASS); lay bounded IPC protocol framing (`isolated_ipc`) for out-of-process `NativeIsolated` workers.
 
 ## Stage 05 — Server Security & Observability (Green Layer)
-- [ ] Create `crates/oxidium-metrics` (`GPL-3.0-only`) for low-overhead MSPT histograms (`p50/p95/p99`), TPS, chunk queue depth, entity island ratios, and AntiCheat counters.
-- [ ] Harden network/session validation boundaries (handshake/packet bounds, secure defaults for telemetry/update-checker) and document `SECURITY.md` + dependency audit status.
+- [x] Create `crates/oxidium-metrics` (`GPL-3.0-only`) for lock-free rolling MSPT histograms (`p50/p95/p99`, 200-tick window), TPS, slow-tick >50 ms counters, AntiCheat and blocked-native-plugin counters, and Prometheus 0.0.4 exposition rendering.
+- [x] Harden server defaults & public branding: disable upstream Pumpkin telemetry and update-checker by default, set client brand `"Oxidium"` & Oxidium startup notice crediting upstream Pumpkin, and add root [SECURITY.md](SECURITY.md).
 
 ## Stage 06 — Release & Ecosystem
-- [ ] Upstream sync automation guide, public branding polish, SDK examples, published comparative benchmarks, and contributor guide.
+- [x] Reproducible report & chart generation (`docs/internal/generate_reports.py`, `docs/charts/`), comparative benchmarks (`BENCHMARKS.md`), and Contributor Guide Word document (`docs/Oxidium_Contributor_Guide.docx`).
+- [ ] Upstream sync CI automation & public SDK plugin examples.
 
 ## Stage 07 — Advanced Research (Purple Layer — Deferred)
 - [ ] Regional tick execution R&D (only after Entity Islands scaling ceiling is measured).

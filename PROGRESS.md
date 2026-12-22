@@ -15,8 +15,9 @@
 | **01** | Baseline | **DONE** | `9b57c2f48` | `oxidium-bench` (`bench-fast`, 3 runs + 32-bot run), `pumpkin-headless-client-bot` 8/8 PASS (`998ms`), raw JSON + `BASELINE.md` |
 | **02** | Native AntiCheat Skeleton (Green) | **DONE** | `ae54a7426` | `crates/oxidium-anticheat` (6/6 tests, clippy 0 warns), `pumpkin-core` play+player (67/67 PASS), `pumpkin-headless-client-bot` 8/8 PASS (`720ms`), `oxidium-bench` (`0.7–18.0 ns/op`, 0 FP, 3/3 exploit rejects) |
 | **03** | Targeted Optimizations (Orange) | **DONE** | `a5178a2c5` | `pumpkin-world` 423/423 PASS (incl. `stage_parity_hashes`), `entity_islands` 26/26 PASS, `pumpkin-headless-client-bot` 8/8 PASS, `cargo check -p pumpkin`, 3-run + 32-bot `oxidium-bench` (`idle_tick` -20.0%, `partition(256e/64p)` -11.8% p50 / -25.3% p99, 32-bot MSPT -10.6% p50) |
-| **04** | Plugin Security & Trust Boundaries (Green) | **DONE** | *(pending commit)* | `crates/oxidium-security` (clippy 0 warns, 5/5 tests), `pumpkin-config` (35/35 PASS), `pumpkin-core::plugin::tests` (30/30 PASS, incl. pre-`dlopen` default-deny native regression test), `cargo check -p pumpkin` |
-| **05** | Server Metrics, Security & Branding (Green) | **IN PROGRESS** | — | `crates/oxidium-metrics`, safe public branding, telemetry/security defaults, `SECURITY.md` |
+| **04** | Plugin Security & Trust Boundaries (Green) | **DONE** | `e81960928` | `crates/oxidium-security` (clippy 0 warns, 5/5 tests), `pumpkin-config` (35/35 PASS), `pumpkin-core::plugin::tests` (30/30 PASS, incl. pre-`dlopen` default-deny native regression test), `cargo check -p pumpkin` |
+| **05** | Server Metrics, Security & Branding (Green) | **DONE** | *(pending commit)* | `crates/oxidium-metrics` (clippy 0 warns, 4/4 tests), `oxidium-anticheat` (6/6), `oxidium-security` (5/5), `pumpkin-config` (35/35), `pumpkin` (5/5), `cargo build -p pumpkin`, live boot test PASS (`390ms`, Oxidium banner, zero telemetry) |
+| **06** | Charts & Contributor Guide (.docx) | **IN PROGRESS** | — | `docs/internal/generate_reports.py`, `docs/charts/*.png`, `docs/Oxidium_Contributor_Guide.docx` |
 
 ---
 
@@ -135,6 +136,30 @@ Stage 01 complete; see Stage 01 log below. Proceeding immediately to **Stage 02 
    - `cargo check -p pumpkin` -> **PASS** (0 errors).
    - `cargo test -p pumpkin-core --lib plugin::tests -- --test-threads=4` -> **30/30 PASS** (including `native_plugin_loader_reports_unsigned_and_native_tier` and `native_plugin_is_blocked_before_dlopen_by_default_policy`).
    - *Not yet implemented/verified:* OS-level worker process spawning (Linux namespaces/seccomp/Landlock, Windows Job Objects) for `NativeIsolated` — bounded IPC framing & resource budget contract are ready for a dedicated future stage.
+
+---
+
+## Stage 05 — Server Metrics, Safe Public Branding & Security Defaults Log
+
+### Completed Actions
+1. Created `crates/oxidium-metrics` (`GPL-3.0-only`, `serde`-only dependency):
+   - Lock-free `ServerMetrics` with 200-tick `AtomicU64` rolling ring buffer (`TICK_WINDOW_LEN = 200`, zero locks / zero heap allocations on hot path).
+   - Tracks `total_ticks`, `slow_ticks_over_50ms`, `anticheat_violations`, `anticheat_rejections`, `anticheat_kicks`, `native_plugins_blocked`.
+   - Off-hot-path `MetricsSnapshot` (`mspt_mean/p50/p95/p99/max`, `effective_tps`) and Prometheus 0.0.4 text exporter (`render_prometheus`).
+2. Wired `oxidium-metrics` into `crates/pumpkin-core`:
+   - `Server.metrics` recorded on every `Server::update_tick_times`, AntiCheat movement/combat/block hooks (`client_move.rs`, `attack.rs`, `interact.rs`, `use_item_on.rs`), and native plugin security blocks (`plugin/mod.rs`).
+3. Applied safe public branding & secure privacy defaults (preserving internal `pumpkin-*` crate names and upstream attribution):
+   - `crates/pumpkin/src/dedicated_server.rs`: Oxidium startup banner (`derived from Pumpkin`), security defaults notice, removed upstream Pumpkin Discord/donate/issue redirects.
+   - `crates/pumpkin-core/src/server/connection_cache.rs`: `CachedBranding::BRAND = "Oxidium"`, default MOTD `"An Oxidium Minecraft server (derived from Pumpkin)"`.
+   - `crates/pumpkin-config/src/networking/java.rs`: default MOTD updated to match.
+   - `crates/pumpkin-config/src/telemetry.rs` & `update_checker.rs`: disabled upstream Pumpkin telemetry (`enabled = false`, `endpoint = ""`) and upstream GitHub update checker (`enabled = false`) by default; updated unit and integration tests (`crates/pumpkin-config/tests/load.rs`).
+   - Added [SECURITY.md](SECURITY.md) at repository root.
+4. Verification results:
+   - `cargo clippy --no-deps -p oxidium-metrics -p oxidium-security -p oxidium-anticheat -p pumpkin-config --all-targets` -> **PASS** (0 warnings).
+   - `cargo test -p oxidium-metrics -p oxidium-security -p oxidium-anticheat -p pumpkin-config -p pumpkin` -> **55/55 PASS** (`oxidium-metrics` 4/4, `oxidium-security` 5/5, `oxidium-anticheat` 6/6, `pumpkin-config` 35/35, `pumpkin` 5/5).
+   - `cargo build -p pumpkin` -> **PASS** (`BUILD_EXIT=0`).
+   - Live boot & clean `stop` test (`target/debug/pumpkin.exe` in fresh temp dir) -> **PASS** (`BOOT_EXIT=0`, startup `390ms`, Oxidium banner & security notice logged, 3 dimensions + 310 GameTests loaded, zero errors/panics, zero external telemetry heartbeats).
+
 
 
 

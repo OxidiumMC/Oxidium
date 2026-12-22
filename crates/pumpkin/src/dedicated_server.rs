@@ -75,9 +75,9 @@ pub async fn run(options: DedicatedServerOptions) {
     info!(
         "{}",
         TextComponent::text(format!(
-            "Starting {} {} Java Minecraft (Protocol {}) | {} Bedrock (Protocol {})",
-            TextComponent::text("Pumpkin")
-                .color_named(NamedColor::Gold)
+            "Starting {} {} (derived from Pumpkin) | Java Minecraft (Protocol {}) | {} Bedrock (Protocol {})",
+            TextComponent::text("Oxidium")
+                .color_named(NamedColor::Aqua)
                 .to_pretty_console(),
             TextComponent::text(CARGO_PKG_VERSION.to_string())
                 .color_named(NamedColor::Green)
@@ -108,10 +108,10 @@ pub async fn run(options: DedicatedServerOptions) {
     );
     if cfg!(debug_assertions) {
         warn!(
-            "Pumpkin is running an unoptimized debug build. Do not use this build for performance testing; run `cargo run --release` or use a release binary."
+            "Oxidium is running an unoptimized debug build. Do not use this build for performance testing; run `cargo run --release` or use a release binary."
         );
     }
-    print_support_links_and_warning();
+    print_startup_notice();
 
     let world_dir = exec_dir.join(config.basic.get_world_path());
     if options.force_upgrade {
@@ -248,35 +248,21 @@ pub async fn run(options: DedicatedServerOptions) {
     exit(SERVER_EXIT_CODE.load(Ordering::Acquire));
 }
 
-fn print_support_links_and_warning() {
-    warn!(
+fn print_startup_notice() {
+    info!(
         "{}",
-        TextComponent::text("Pumpkin is currently under heavy development!")
-            .color_named(NamedColor::DarkRed)
-            .to_pretty_console(),
+        TextComponent::text(
+            "Oxidium is an independent GPL-3.0-only Minecraft server derived from Pumpkin (see NOTICE.md)."
+        )
+        .color_named(NamedColor::Gray)
+        .to_pretty_console(),
     );
     info!(
-        "Report issues on {}",
-        TextComponent::text("https://github.com/Pumpkin-MC/Pumpkin/issues")
-            .color_named(NamedColor::DarkAqua)
-            .to_pretty_console()
-    );
-    info!(
-        "Join our {} for community support: {}",
-        TextComponent::text("Discord")
-            .color_named(NamedColor::DarkBlue)
-            .to_pretty_console(),
-        TextComponent::text("https://discord.gg/wT8XjrjKkf")
-            .color_named(NamedColor::Aqua)
-            .to_pretty_console()
-    );
-    info!(
-        "Consider {} to {}",
-        TextComponent::text("Donating")
-            .color_named(NamedColor::DarkPurple)
-            .to_pretty_console(),
-        TextComponent::text("https://pumpkinmc.org/donate/")
-            .color_named(NamedColor::Gold)
-            .to_pretty_console()
+        "{}",
+        TextComponent::text(
+            "Security defaults active: Native AntiCheat enabled, in-process native plugins denied by default (SHA-256 allowlist required), external telemetry disabled."
+        )
+        .color_named(NamedColor::Green)
+        .to_pretty_console(),
     );
 }

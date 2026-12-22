@@ -49,7 +49,9 @@ impl JavaClient {
                     v.kind.name(),
                     v.total_vl
                 );
-                if v.recommended_action != oxidium_anticheat::ActionPolicy::LogOnly {
+                let rejected = v.recommended_action != oxidium_anticheat::ActionPolicy::LogOnly;
+                server.metrics.record_anticheat_event(rejected, false);
+                if rejected {
                     player.sync_block_state(&player.world(), position);
                     return Ok(());
                 }

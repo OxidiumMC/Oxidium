@@ -2686,6 +2686,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxidium-metrics"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "oxidium-security"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
@@ -3208,6 +3215,7 @@ dependencies = [
  "md5",
  "notify",
  "oxidium-anticheat",
+ "oxidium-metrics",
  "oxidium-security",
  "png",
  "pumpkin-auth",

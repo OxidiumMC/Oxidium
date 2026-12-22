@@ -1,0 +1,13 @@
+[package]
+name = "oxidium-metrics"
+description = "Lock-free rolling MSPT percentiles, TPS, AntiCheat, and security observability metrics for Oxidium"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
+serde.workspace = true
+
+[lints]
+workspace = true

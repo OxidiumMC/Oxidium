@@ -323,6 +323,7 @@ impl Player {
                     violation,
                 } => {
                     if let Some(v) = violation {
+                        server.metrics.record_anticheat_event(false, false);
                         tracing::debug!(
                             "AntiCheat adjusted movement for {} ({}, vl={})",
                             self.gameprofile.name,
@@ -346,6 +347,9 @@ impl Player {
                     }
                 }
                 CheckVerdict::Reject(v) => {
+                    let rejected = v.recommended_action != ActionPolicy::LogOnly;
+                    let kicked = v.recommended_action == ActionPolicy::Kick;
+                    server.metrics.record_anticheat_event(rejected, kicked);
                     tracing::warn!(
                         "AntiCheat rejected movement for {} ({}, vl={})",
                         self.gameprofile.name,

@@ -84,15 +84,16 @@ impl JavaClient {
                                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                                     .check_combat(&server.anticheat_config, &ctx);
                                 if let oxidium_anticheat::CheckVerdict::Reject(v) = verdict {
+                                    let rejected = v.recommended_action
+                                        != oxidium_anticheat::ActionPolicy::LogOnly;
+                                    server.metrics.record_anticheat_event(rejected, false);
                                     warn!(
                                         "AntiCheat rejected interact-attack from {} ({}, vl={})",
                                         player.gameprofile.name,
                                         v.kind.name(),
                                         v.total_vl
                                     );
-                                    if v.recommended_action
-                                        != oxidium_anticheat::ActionPolicy::LogOnly
-                                    {
+                                    if rejected {
                                         return;
                                     }
                                 }

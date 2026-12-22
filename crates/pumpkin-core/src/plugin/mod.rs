@@ -2209,7 +2209,10 @@ impl PluginManager {
                 );
                 Ok(())
             }
-            oxidium_security::PluginLoadDecision::Deny(reason) => Err(reason.to_string()),
+            oxidium_security::PluginLoadDecision::Deny(reason) => {
+                server.metrics.record_native_plugin_blocked();
+                Err(reason.to_string())
+            }
         }
     }
 
