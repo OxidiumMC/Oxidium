@@ -1,11 +1,18 @@
-<!-- Follow the Conventional Commits spec: <https://www.conventionalcommits.org/en/v1.0.0/> -->
-<!-- Empty or bad descriptions are not welcome. Don't waste my time -->
+<!-- Follow Conventional Commits: https://www.conventionalcommits.org/en/v1.0.0/ -->
 
 ## Description
 
-## Testing
+<!-- Summarize what changed, why, and which four-color layer (Blue / Orange / Green) it affects. -->
 
-<!-- Changes a player can see or feel in-game need a screenshot or recording from a real client. PRs without one get closed. -->
+## Verification
 
+- [ ] `cargo check -p pumpkin`
+- [ ] `cargo clippy --no-deps -p <touched-crates> --all-targets`
+- [ ] `cargo test` on affected crates
+- [ ] Headless bot suite / live Java client test (when runtime behavior changed)
+- [ ] Before/after `oxidium-bench` comparison (required for Orange-layer optimizations)
 
-Please follow our [Coding Guidelines](https://github.com/Pumpkin-MC/Pumpkin/blob/master/CONTRIBUTING.md#coding-guidelines) and read [When a PR May Be Closed](https://github.com/Pumpkin-MC/Pumpkin/blob/master/CONTRIBUTING.md#when-a-pr-may-be-closed)
+<!-- Note any unverified edge cases honestly below. -->
+
+---
+Please follow [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md), and the dual-license boundaries in [NOTICE.md](NOTICE.md).
