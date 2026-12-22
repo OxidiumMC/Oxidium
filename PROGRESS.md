@@ -16,8 +16,8 @@
 | **02** | Native AntiCheat Skeleton (Green) | **DONE** | `ae54a7426` | `crates/oxidium-anticheat` (6/6 tests, clippy 0 warns), `pumpkin-core` play+player (67/67 PASS), `pumpkin-headless-client-bot` 8/8 PASS (`720ms`), `oxidium-bench` (`0.7–18.0 ns/op`, 0 FP, 3/3 exploit rejects) |
 | **03** | Targeted Optimizations (Orange) | **DONE** | `a5178a2c5` | `pumpkin-world` 423/423 PASS (incl. `stage_parity_hashes`), `entity_islands` 26/26 PASS, `pumpkin-headless-client-bot` 8/8 PASS, `cargo check -p pumpkin`, 3-run + 32-bot `oxidium-bench` (`idle_tick` -20.0%, `partition(256e/64p)` -11.8% p50 / -25.3% p99, 32-bot MSPT -10.6% p50) |
 | **04** | Plugin Security & Trust Boundaries (Green) | **DONE** | `e81960928` | `crates/oxidium-security` (clippy 0 warns, 5/5 tests), `pumpkin-config` (35/35 PASS), `pumpkin-core::plugin::tests` (30/30 PASS, incl. pre-`dlopen` default-deny native regression test), `cargo check -p pumpkin` |
-| **05** | Server Metrics, Security & Branding (Green) | **DONE** | *(pending commit)* | `crates/oxidium-metrics` (clippy 0 warns, 4/4 tests), `oxidium-anticheat` (6/6), `oxidium-security` (5/5), `pumpkin-config` (35/35), `pumpkin` (5/5), `cargo build -p pumpkin`, live boot test PASS (`390ms`, Oxidium banner, zero telemetry) |
-| **06** | Charts & Contributor Guide (.docx) | **IN PROGRESS** | — | `docs/internal/generate_reports.py`, `docs/charts/*.png`, `docs/Oxidium_Contributor_Guide.docx` |
+| **05** | Server Metrics, Security & Branding (Green) | **DONE** | `d45cf7791` | `crates/oxidium-metrics` (clippy 0 warns, 4/4 tests), `oxidium-anticheat` (6/6), `oxidium-security` (5/5), `pumpkin-config` (35/35), `pumpkin` (5/5), `cargo build -p pumpkin`, live boot test PASS (`390ms`, Oxidium banner, zero telemetry), `pumpkin-headless-client-bot` 8/8 PASS |
+| **06** | Charts & Contributor Guide (.docx) | **DONE** | *(pending commit)* | `docs/internal/generate_reports.py`, 4 high-DPI PNG charts in `docs/charts/` (visually verified), `docs/Oxidium_Contributor_Guide.docx` (698 KB) |
 
 ---
 
@@ -159,6 +159,21 @@ Stage 01 complete; see Stage 01 log below. Proceeding immediately to **Stage 02 
    - `cargo test -p oxidium-metrics -p oxidium-security -p oxidium-anticheat -p pumpkin-config -p pumpkin` -> **55/55 PASS** (`oxidium-metrics` 4/4, `oxidium-security` 5/5, `oxidium-anticheat` 6/6, `pumpkin-config` 35/35, `pumpkin` 5/5).
    - `cargo build -p pumpkin` -> **PASS** (`BUILD_EXIT=0`).
    - Live boot & clean `stop` test (`target/debug/pumpkin.exe` in fresh temp dir) -> **PASS** (`BOOT_EXIT=0`, startup `390ms`, Oxidium banner & security notice logged, 3 dimensions + 310 GameTests loaded, zero errors/panics, zero external telemetry heartbeats).
+   - Final `pumpkin-headless-client-bot` suite on Stage 05 server code -> **8/8 PASS** (`BOT_RUN_EXIT=0`, `4627ms` debug).
+
+---
+
+## Stage 06 — Graphical Reports & Contributor Guide (.docx) Log
+
+### Completed Actions
+1. Created reproducible Python report & chart generator [docs/internal/generate_reports.py](docs/internal/generate_reports.py) reading raw JSON benchmark files from `docs/internal/bench_data/`.
+2. Generated and visually verified 4 high-DPI (200 DPI) comparison charts in `docs/charts/`:
+   - `01_mspt_bots_comparison.png` (12-bot & 32-bot live TCP MSPT + RAM/bot)
+   - `02_entity_islands_and_tick_floor.png` (`idle_tick` + `partition(256e/64p)` + live `World::tick` 64/256/512 scaling)
+   - `03_chunk_pipeline.png` (77-chunk Overworld throughput, shift phase, fetch latency & RSS)
+   - `04_anticheat_hotpath.png` (`oxidium-anticheat` 200k-iter `ns/op` + 0% FP + 3/3 exploit rejections)
+3. Generated formatted Contributor Guide Word document [docs/Oxidium_Contributor_Guide.docx](docs/Oxidium_Contributor_Guide.docx) embedding all 4 charts, 4-color architecture rules, dual-license crate matrix, Stage 00–05 verification summary, subsystem guidelines, build/test/upstream-sync commands, and an explicit list of unverified items.
+
 
 
 
