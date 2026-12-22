@@ -28,6 +28,34 @@ impl JavaClient {
             return Err(BlockPlacingError::BlockOutOfReach);
         }
 
+        if server.anticheat_config.enabled {
+            let eye = player.eye_position();
+            let ctx = oxidium_anticheat::BlockInteractContext {
+                eye_pos: [eye.x, eye.y, eye.z],
+                block_pos: [position.0.x, position.0.y, position.0.z],
+                base_block_reach: player.block_interaction_range(),
+                is_creative: player.gamemode.load() == GameMode::Creative,
+            };
+            let verdict = player
+                .anticheat
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .check_block_interaction(&server.anticheat_config, &ctx);
+            if let oxidium_anticheat::CheckVerdict::Reject(v) = verdict {
+                warn!(
+                    "AntiCheat rejected block interaction for {} at {} ({}, vl={})",
+                    player.gameprofile.name,
+                    position,
+                    v.kind.name(),
+                    v.total_vl
+                );
+                if v.recommended_action != oxidium_anticheat::ActionPolicy::LogOnly {
+                    player.sync_block_state(&player.world(), position);
+                    return Ok(());
+                }
+            }
+        }
+
         let Ok(face) = BlockDirection::try_from(use_item_on.face.0) else {
             return Err(BlockPlacingError::InvalidBlockFace);
         };

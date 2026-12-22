@@ -2,7 +2,10 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use crate::block::entities::piston::PistonBlockEntity;
+use oxidium_anticheat::{ActionPolicy, Adjustment, CheckVerdict, MovementContext};
 use pumpkin_data::BlockDirection;
+use pumpkin_data::attributes::Attributes;
+use pumpkin_data::effect::StatusEffect;
 use pumpkin_data::translation;
 use pumpkin_protocol::bedrock::client::CMovePlayer;
 use pumpkin_protocol::java::client::play::{
@@ -185,7 +188,7 @@ impl Player {
     pub fn apply_client_move(
         &self,
         server: &Arc<Server>,
-        requested: ClientMove,
+        mut requested: ClientMove,
     ) -> ClientMoveOutcome {
         if !self.has_client_loaded() {
             return ClientMoveOutcome::Ignored;
@@ -272,6 +275,95 @@ impl Player {
 
         let pos = target.unwrap_or(last_pos);
         let was_on_ground = entity.on_ground.load(Ordering::Relaxed);
+
+        if server.anticheat_config.enabled
+            && !matches!(self.client.as_ref(), ClientPlatform::SimulatedPlayer(_))
+        {
+            let (allow_flying, is_flying) = {
+                let abilities = self
+                    .abilities
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                (abilities.allow_flying, abilities.flying)
+            };
+            let move_speed = self
+                .living_entity
+                .get_attribute_value(&Attributes::MOVEMENT_SPEED);
+            let ctx = MovementContext {
+                from: [last_pos.x, last_pos.y, last_pos.z],
+                to: [pos.x, pos.y, pos.z],
+                yaw: requested.yaw,
+                pitch: requested.pitch,
+                on_ground: requested.on_ground,
+                was_on_ground,
+                allow_flying,
+                is_flying,
+                is_gliding: entity.is_fall_flying(),
+                is_spectator: self.is_spectator(),
+                is_creative: self.gamemode.load() == GameMode::Creative,
+                in_liquid: self.living_entity.has_landed_in_liquid(),
+                on_climbable: self.on_climbable(),
+                has_levitation: self.living_entity.has_effect(&StatusEffect::LEVITATION),
+                is_auto_spin_attack: self.living_entity.is_auto_spin_attack(),
+                speed_multiplier: if move_speed > 0.0 {
+                    move_speed / 0.1
+                } else {
+                    1.0
+                },
+            };
+            let verdict = self
+                .anticheat
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .check_movement(&server.anticheat_config, &ctx);
+            match verdict {
+                CheckVerdict::Allow => {}
+                CheckVerdict::Adjust {
+                    adjustment,
+                    violation,
+                } => {
+                    if let Some(v) = violation {
+                        tracing::debug!(
+                            "AntiCheat adjusted movement for {} ({}, vl={})",
+                            self.gameprofile.name,
+                            v.kind.name(),
+                            v.total_vl
+                        );
+                    }
+                    match adjustment {
+                        Adjustment::ClampLook { yaw, pitch } => {
+                            if requested.yaw.is_some() {
+                                requested.yaw = Some(yaw);
+                            }
+                            if requested.pitch.is_some() {
+                                requested.pitch = Some(pitch);
+                            }
+                        }
+                        Adjustment::SnapPosition { .. } => {
+                            self.reject_client_move();
+                            return ClientMoveOutcome::Rejected;
+                        }
+                    }
+                }
+                CheckVerdict::Reject(v) => {
+                    tracing::warn!(
+                        "AntiCheat rejected movement for {} ({}, vl={})",
+                        self.gameprofile.name,
+                        v.kind.name(),
+                        v.total_vl
+                    );
+                    match v.recommended_action {
+                        ActionPolicy::Kick => self.kick_invalid_movement(),
+                        ActionPolicy::CancelOrSetback => self.reject_client_move(),
+                        ActionPolicy::LogOnly => {}
+                    }
+                    if v.recommended_action != ActionPolicy::LogOnly {
+                        return ClientMoveOutcome::Rejected;
+                    }
+                }
+            }
+        }
+
         entity.set_pos(pos);
 
         let delta = Vector3::new(pos.x - last_pos.x, pos.y - last_pos.y, pos.z - last_pos.z);
@@ -384,6 +476,10 @@ impl Player {
         let last_pos = entity.pos.load();
         let pos = last_pos + movement;
         entity.set_pos(pos);
+        self.anticheat
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .reset_position([pos.x, pos.y, pos.z], 15);
         self.broadcast_client_move(
             last_pos,
             pos,

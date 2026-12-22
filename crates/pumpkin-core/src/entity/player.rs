@@ -850,6 +850,8 @@ pub struct Player {
     pub post_effects: std::sync::Mutex<Vec<String>>,
     /// Inbound packets waiting to be processed during player tick.
     pub inbound_packets: SegQueue<RawPacket>,
+    /// Per-player pre-mutation AntiCheat state (zero global locks).
+    pub anticheat: std::sync::Mutex<oxidium_anticheat::PlayerAntiCheatState>,
     shoulders: Mutex<shoulders::Shoulders>,
 }
 
@@ -1199,6 +1201,7 @@ impl Player {
             spawn_extra_particles_on_fall: AtomicBool::new(false),
             post_effects: std::sync::Mutex::new(Vec::new()),
             inbound_packets: SegQueue::new(),
+            anticheat: std::sync::Mutex::new(oxidium_anticheat::PlayerAntiCheatState::new()),
         }
     }
 
@@ -3488,6 +3491,17 @@ impl Player {
 
     /// Server motion to the own client. For Bedrock -> tagged with the last processed input tick.
     pub fn send_own_velocity(&self, velocity: Vector3<f64>) {
+        if velocity.length_squared() > 1.0e-4 {
+            let grace = self
+                .world()
+                .server
+                .upgrade()
+                .map_or(15, |s| s.anticheat_config.velocity_grace_ticks);
+            self.anticheat
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .grant_grace_ticks(grace);
+        }
         if let Some(client) = self.client.bedrock() {
             client.own_motion_age.store(self.world().get_world_age());
             client
@@ -3636,6 +3650,18 @@ impl Player {
 
             match self.client.as_ref() {
                 ClientPlatform::Java(client) => {
+                    let burst_verdict = self
+                        .anticheat
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .check_packet_burst(&server_arc.anticheat_config);
+                    if let oxidium_anticheat::CheckVerdict::Reject(violation) = burst_verdict {
+                        warn!(
+                            "AntiCheat rejected packet burst for {} (vl={})",
+                            self.gameprofile.name, violation.total_vl
+                        );
+                        break;
+                    }
                     if let Err(e) = client.handle_play_packet(&player_arc, &server_arc, &packet) {
                         if e.is_kick() {
                             if let Some(kick_reason) = e.client_kick_reason() {
@@ -4035,6 +4061,10 @@ impl Player {
         }
 
         self.try_bedrock_spawn();
+        self.anticheat
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .on_tick(&server.anticheat_config);
         self.tick_counter.fetch_add(1, Ordering::Relaxed);
         self.living_entity
             .entity
@@ -6137,6 +6167,15 @@ impl Player {
         ) {
             *awaiting = Some((teleport_id.into(), position));
         }
+        let grace = self
+            .world()
+            .server
+            .upgrade()
+            .map_or(10, |s| s.anticheat_config.teleport_grace_ticks);
+        self.anticheat
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .reset_position([position.x, position.y, position.z], grace);
         teleport_id
     }
 

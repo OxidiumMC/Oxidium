@@ -15,10 +15,10 @@ Each stage has a single logical goal, separate small commits, automated verifica
 - [x] Record raw reproducible numbers and machine/commit metadata in `docs/internal/BASELINE.md` and `BENCHMARKS.md`.
 
 ## Stage 02 — Native AntiCheat Skeleton (Green Layer)
-- [ ] Design and create `crates/oxidium-anticheat` (`GPL-3.0-only`) with clean pre-mutation contract: `CheckVerdict::{Allow, Reject, Adjust}`.
-- [ ] Implement per-player lock-free/minimal-contention validation state (movement sanity, speed/vertical/teleport bounds, combat reach & frequency, block interaction reach & rate, packet burst guard, violation decay & telemetry).
-- [ ] Wire non-intrusive hot-path interception points in `pumpkin-core` (`apply_client_move`, `handle_attack`, `handle_interact`, `handle_use_item_on`, `handle_player_action`, `PacketRateLimiter`) with zero global locks and zero per-packet heap allocations.
-- [ ] Verify full compatibility with vanilla Java clients (including headless bot tests & movement/combat regression tests) and measure AntiCheat hot-path overhead.
+- [x] Design and create `crates/oxidium-anticheat` (`GPL-3.0-only`) with clean pre-mutation contract: `CheckVerdict::{Allow, Reject, Adjust}`.
+- [x] Implement per-player lock-free/minimal-contention validation state (movement sanity, speed/vertical/teleport bounds, combat reach & frequency, block interaction reach & rate, packet burst guard, violation decay & telemetry).
+- [x] Wire non-intrusive hot-path interception points in `pumpkin-core` (`apply_client_move`, `handle_attack`, `handle_interact`, `handle_use_item_on`, `handle_player_action`, `process_inbound_packets`) with zero global locks and zero per-packet heap allocations.
+- [x] Verify full compatibility with vanilla Java clients (including headless bot tests 8/8 PASS & movement/combat regression tests) and measure AntiCheat hot-path overhead (`0.7–18.0 ns/op`, 0% false positives).
 
 ## Stage 03 — Targeted Optimizations (Orange Layer)
 - [ ] Select 1–2 concrete measured bottlenecks from `docs/internal/BASELINE.md` (e.g., `GenerationSchedule` SipHash `chunk_map` + O(W * R^2) `check_waiting_tasks` churn, `EntityIslands` per-tick allocation/planning overhead, `Server::update_tick_times` subscriber fast-path).

@@ -1,0 +1,31 @@
+{
+  "label": "stage02-anticheat-32bots",
+  "git_commit": "9b57c2f48",
+  "build_profile": "optimized",
+  "logical_cpus": 12,
+  "total_memory_gib": 31.926860809326172,
+  "tick_floor": null,
+  "entity_islands": null,
+  "chunk_pipeline": null,
+  "bot_load": {
+    "bot_count": 32,
+    "measured_ticks": 200,
+    "login_ms": 174.83599999999998,
+    "packets_sent": 6400,
+    "mspt": {
+      "samples": 200,
+      "mean_ms": 4.136637,
+      "p50_ms": 4.1035,
+      "p95_ms": 6.6301,
+      "p99_ms": 7.9505,
+      "max_ms": 8.6461,
+      "over_50ms_count": 0,
+      "over_50ms_pct": 0.0,
+      "effective_tps": 20.0
+    },
+    "rss_before_mb": 70.140625,
+    "rss_after_mb": 199.52734375,
+    "rss_delta_per_bot_mb": 4.0433349609375
+  },
+  "anticheat": null
+}

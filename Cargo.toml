@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/oxidium-anticheat",
     "crates/pumpkin",
     "crates/pumpkin-core",
     "crates/pumpkin-api-macros",
@@ -238,6 +239,7 @@ lz4-java-wrc = { version = "0.2.0", default-features = false, features = [
 ] }
 md5 = { version = "0.8", default-features = false }
 num-traits = { version = "0.2", default-features = false, features = ["std"] }
+oxidium-anticheat = { path = "crates/oxidium-anticheat", default-features = false }
 p384 = { version = "0.14.0", default-features = false, features = [
     "std",
     "arithmetic",

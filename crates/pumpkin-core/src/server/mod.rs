@@ -181,6 +181,8 @@ pub struct Server {
     pub white_list: AtomicBool,
     /// Manages the server's tick rate, freezing, and sprinting
     pub tick_rate_manager: Arc<ServerTickRateManager>,
+    /// Core-integrated Oxidium AntiCheat policy (immutable on hot path, zero lock).
+    pub anticheat_config: oxidium_anticheat::AntiCheatConfig,
     /// Stores the duration of the last 100 ticks for performance analysis
     pub tick_times_nanos: std::sync::Mutex<[i64; 100]>,
     /// Aggregated tick times for efficient rolling average calculation
@@ -420,6 +422,7 @@ impl Server {
             advancement_manager,
             white_list,
             tick_rate_manager,
+            anticheat_config: oxidium_anticheat::AntiCheatConfig::default(),
             tick_times_nanos: std::sync::Mutex::new([0; 100]),
             aggregated_tick_times_nanos: AtomicI64::new(0),
             tick_count: AtomicI32::new(0),

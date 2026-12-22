@@ -152,6 +152,17 @@ struct BotLoadResult {
 }
 
 #[derive(Debug, Clone, Serialize)]
+struct AntiCheatBenchResult {
+    iterations: usize,
+    movement_ns_per_op: f64,
+    combat_ns_per_op: f64,
+    block_ns_per_op: f64,
+    packet_burst_ns_per_op: f64,
+    vanilla_trace_false_positives: u64,
+    exploit_samples_rejected: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 struct BenchReport {
     label: String,
     git_commit: String,
@@ -162,6 +173,7 @@ struct BenchReport {
     entity_islands: Option<EntityIslandsResult>,
     chunk_pipeline: Option<ChunkPipelineResult>,
     bot_load: Option<BotLoadResult>,
+    anticheat: Option<AntiCheatBenchResult>,
 }
 
 fn current_rss_mb(sys: &mut System, pid: Pid) -> f64 {
@@ -803,6 +815,169 @@ async fn bench_bot_load(
     })
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "runs all four AntiCheat hot-path microbenchmarks and exploit rejection verification"
+)]
+fn bench_anticheat() -> AntiCheatBenchResult {
+    use oxidium_anticheat::{
+        AntiCheatConfig, BlockInteractContext, CheckVerdict, CombatContext, MovementContext,
+        PlayerAntiCheatState,
+    };
+
+    let config = AntiCheatConfig::default();
+    let mut state = PlayerAntiCheatState::new();
+    for _ in 0..25 {
+        state.on_tick(&config);
+    }
+
+    let iters: usize = 200_000;
+
+    // 1. Movement check hot path (realistic vanilla walk trace)
+    let t_move = Instant::now();
+    let mut x = 0.0f64;
+    for i in 0..iters {
+        if i % 20 == 0 {
+            state.on_tick(&config);
+        }
+        let next_x = x + 0.215;
+        let ctx = MovementContext {
+            from: [x, 64.0, 0.0],
+            to: [next_x, 64.0, 0.0],
+            yaw: Some(90.0),
+            pitch: Some(0.0),
+            on_ground: true,
+            was_on_ground: true,
+            allow_flying: false,
+            is_flying: false,
+            is_gliding: false,
+            is_spectator: false,
+            is_creative: false,
+            in_liquid: false,
+            on_climbable: false,
+            has_levitation: false,
+            is_auto_spin_attack: false,
+            speed_multiplier: 1.0,
+        };
+        black_box(state.check_movement(&config, &ctx));
+        x = next_x;
+    }
+    let move_ns = t_move.elapsed().as_nanos() as f64 / iters as f64;
+    let vanilla_trace_false_positives = state.telemetry().total_rejects;
+
+    // 2. Combat check hot path
+    let mut combat_state = PlayerAntiCheatState::new();
+    let combat_ctx = CombatContext {
+        eye_pos: [0.0, 65.62, 0.0],
+        target_min: [2.5, 64.0, -0.3],
+        target_max: [3.1, 65.8, 0.3],
+        base_entity_reach: 3.0,
+        is_creative: false,
+    };
+    let t_combat = Instant::now();
+    for i in 0..iters {
+        if i % 20 == 0 {
+            for _ in 0..20 {
+                combat_state.on_tick(&config);
+            }
+        }
+        black_box(combat_state.check_combat(&config, &combat_ctx));
+    }
+    let combat_ns = t_combat.elapsed().as_nanos() as f64 / iters as f64;
+
+    // 3. Block interaction check hot path
+    let mut block_state = PlayerAntiCheatState::new();
+    let block_ctx = BlockInteractContext {
+        eye_pos: [0.5, 65.62, 0.5],
+        block_pos: [3, 65, 0],
+        base_block_reach: 4.5,
+        is_creative: false,
+    };
+    let t_block = Instant::now();
+    for i in 0..iters {
+        if i % 20 == 0 {
+            for _ in 0..20 {
+                block_state.on_tick(&config);
+            }
+        }
+        black_box(block_state.check_block_interaction(&config, &block_ctx));
+    }
+    let block_ns = t_block.elapsed().as_nanos() as f64 / iters as f64;
+
+    // 4. Packet burst check hot path
+    let mut burst_state = PlayerAntiCheatState::new();
+    let t_burst = Instant::now();
+    for i in 0..iters {
+        if i % 32 == 0 {
+            burst_state.on_tick(&config);
+        }
+        black_box(burst_state.check_packet_burst(&config));
+    }
+    let burst_ns = t_burst.elapsed().as_nanos() as f64 / iters as f64;
+
+    // 5. Verify deterministic exploit rejection samples
+    let mut exploit_state = PlayerAntiCheatState::new();
+    for _ in 0..25 {
+        exploit_state.on_tick(&config);
+    }
+    let mut exploit_rejected = 0u64;
+    let tp_ctx = MovementContext {
+        from: [0.0, 64.0, 0.0],
+        to: [40.0, 64.0, 0.0],
+        yaw: Some(0.0),
+        pitch: Some(0.0),
+        on_ground: true,
+        was_on_ground: true,
+        allow_flying: false,
+        is_flying: false,
+        is_gliding: false,
+        is_spectator: false,
+        is_creative: false,
+        in_liquid: false,
+        on_climbable: false,
+        has_levitation: false,
+        is_auto_spin_attack: false,
+        speed_multiplier: 1.0,
+    };
+    if matches!(
+        exploit_state.check_movement(&config, &tp_ctx),
+        CheckVerdict::Reject(_)
+    ) {
+        exploit_rejected += 1;
+    }
+    let far_combat = CombatContext {
+        target_min: [9.0, 64.0, -0.3],
+        target_max: [9.6, 65.8, 0.3],
+        ..combat_ctx
+    };
+    if matches!(
+        exploit_state.check_combat(&config, &far_combat),
+        CheckVerdict::Reject(_)
+    ) {
+        exploit_rejected += 1;
+    }
+    let far_block = BlockInteractContext {
+        block_pos: [15, 65, 0],
+        ..block_ctx
+    };
+    if matches!(
+        exploit_state.check_block_interaction(&config, &far_block),
+        CheckVerdict::Reject(_)
+    ) {
+        exploit_rejected += 1;
+    }
+
+    AntiCheatBenchResult {
+        iterations: iters,
+        movement_ns_per_op: move_ns,
+        combat_ns_per_op: combat_ns,
+        block_ns_per_op: block_ns,
+        packet_burst_ns_per_op: burst_ns,
+        vanilla_trace_false_positives,
+        exploit_samples_rejected: exploit_rejected,
+    }
+}
+
 fn current_git_commit() -> String {
     std::process::Command::new("git")
         .args(["rev-parse", "--short", "HEAD"])
@@ -853,6 +1028,7 @@ async fn main() -> ExitCode {
         entity_islands: None,
         chunk_pipeline: None,
         bot_load: None,
+        anticheat: None,
     };
 
     println!(
@@ -956,6 +1132,21 @@ async fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+    }
+
+    if run_all || cli.scenario == "anticheat" {
+        let res = bench_anticheat();
+        println!(
+            "[anticheat] iters={} move={:.1}ns/op combat={:.1}ns/op block={:.1}ns/op burst={:.1}ns/op | vanilla_fp={} exploits_rejected={}/3",
+            res.iterations,
+            res.movement_ns_per_op,
+            res.combat_ns_per_op,
+            res.block_ns_per_op,
+            res.packet_burst_ns_per_op,
+            res.vanilla_trace_false_positives,
+            res.exploit_samples_rejected
+        );
+        report.anticheat = Some(res);
     }
 
     if let Some(output_path) = cli.output {

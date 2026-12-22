@@ -38,6 +38,33 @@ impl JavaClient {
             );
             return;
         }
+        if server.anticheat_config.enabled {
+            let eye = player.eye_position();
+            let target_box = target.get_entity().bounding_box.load();
+            let ctx = oxidium_anticheat::CombatContext {
+                eye_pos: [eye.x, eye.y, eye.z],
+                target_min: [target_box.min.x, target_box.min.y, target_box.min.z],
+                target_max: [target_box.max.x, target_box.max.y, target_box.max.z],
+                base_entity_reach: player.entity_interaction_range(),
+                is_creative: player.gamemode.load() == GameMode::Creative,
+            };
+            let verdict = player
+                .anticheat
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .check_combat(&server.anticheat_config, &ctx);
+            if let oxidium_anticheat::CheckVerdict::Reject(v) = verdict {
+                warn!(
+                    "AntiCheat rejected attack from {} ({}, vl={})",
+                    player.gameprofile.name,
+                    v.kind.name(),
+                    v.total_vl
+                );
+                if v.recommended_action != oxidium_anticheat::ActionPolicy::LogOnly {
+                    return;
+                }
+            }
+        }
         let event = server.plugin_manager.fire_blocking(
             server,
             PlayerInteractEntityEvent::new(

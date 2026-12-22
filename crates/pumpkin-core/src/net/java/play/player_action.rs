@@ -28,6 +28,35 @@ impl JavaClient {
                         self.update_sequence(player_action.sequence.0);
                         return;
                     }
+                    if server.anticheat_config.enabled {
+                        let eye = player.eye_position();
+                        let pos = player_action.position;
+                        let ctx = oxidium_anticheat::BlockInteractContext {
+                            eye_pos: [eye.x, eye.y, eye.z],
+                            block_pos: [pos.0.x, pos.0.y, pos.0.z],
+                            base_block_reach: player.block_interaction_range(),
+                            is_creative: player.gamemode.load() == GameMode::Creative,
+                        };
+                        let verdict = player
+                            .anticheat
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .check_block_interaction(&server.anticheat_config, &ctx);
+                        if let oxidium_anticheat::CheckVerdict::Reject(v) = verdict {
+                            warn!(
+                                "AntiCheat rejected dig start for {} at {} ({}, vl={})",
+                                player.gameprofile.name,
+                                pos,
+                                v.kind.name(),
+                                v.total_vl
+                            );
+                            if v.recommended_action != oxidium_anticheat::ActionPolicy::LogOnly {
+                                player.sync_block_state(&player.world(), pos);
+                                self.update_sequence(player_action.sequence.0);
+                                return;
+                            }
+                        }
+                    }
                     let position = player_action.position;
                     let entity = &player.get_entity();
                     let world = entity.world.load_full();
@@ -178,6 +207,34 @@ impl JavaClient {
                         );
                         self.update_sequence(player_action.sequence.0);
                         return;
+                    }
+                    if server.anticheat_config.enabled {
+                        let eye = player.eye_position();
+                        let ctx = oxidium_anticheat::BlockInteractContext {
+                            eye_pos: [eye.x, eye.y, eye.z],
+                            block_pos: [location.0.x, location.0.y, location.0.z],
+                            base_block_reach: player.block_interaction_range(),
+                            is_creative: player.gamemode.load() == GameMode::Creative,
+                        };
+                        let verdict = player
+                            .anticheat
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .check_block_interaction(&server.anticheat_config, &ctx);
+                        if let oxidium_anticheat::CheckVerdict::Reject(v) = verdict {
+                            warn!(
+                                "AntiCheat rejected dig finish for {} at {} ({}, vl={})",
+                                player.gameprofile.name,
+                                location,
+                                v.kind.name(),
+                                v.total_vl
+                            );
+                            if v.recommended_action != oxidium_anticheat::ActionPolicy::LogOnly {
+                                player.sync_block_state(&player.world(), location);
+                                self.update_sequence(player_action.sequence.0);
+                                return;
+                            }
+                        }
                     }
 
                     let entity = &player.get_entity();

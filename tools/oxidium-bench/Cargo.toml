@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 bytes.workspace = true
 clap.workspace = true
+oxidium-anticheat.workspace = true
 pumpkin-config.workspace = true
 pumpkin-core.workspace = true
 pumpkin-data.workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "oxidium-anticheat"
+version.workspace = true
+description = "Core-integrated pre-mutation AntiCheat validation engine for Oxidium."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[lints]
+workspace = true

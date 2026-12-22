@@ -12,9 +12,9 @@
 | Stage | Title | Status | Commit SHA | Verification |
 | :--- | :--- | :--- | :--- | :--- |
 | **00** | Foundation & Audit | **DONE** | `38a0d9ac3` | `cargo check`, `cargo build -p pumpkin`, 2,361 upstream tests PASS, live boot test PASS (`1206ms`) |
-| **01** | Baseline | **DONE** | *(pending commit)* | `oxidium-bench` (`bench-fast`, 3 runs + 32-bot run), `pumpkin-headless-client-bot` 8/8 PASS (`998ms`), raw JSON + `BASELINE.md` |
-| **02** | Native AntiCheat Skeleton (Green) | **IN PROGRESS** | — | `crates/oxidium-anticheat` + pre-mutation hooks in `pumpkin-core` |
-| **03** | Targeted Optimizations (Orange) | Pending | — | Measured hot-path fixes in `GenerationSchedule` & `EntityIslands` / tick loop + before/after benches |
+| **01** | Baseline | **DONE** | `9b57c2f48` | `oxidium-bench` (`bench-fast`, 3 runs + 32-bot run), `pumpkin-headless-client-bot` 8/8 PASS (`998ms`), raw JSON + `BASELINE.md` |
+| **02** | Native AntiCheat Skeleton (Green) | **DONE** | *(pending commit)* | `crates/oxidium-anticheat` (6/6 tests, clippy 0 warns), `cargo check -p pumpkin`, `pumpkin-headless-client-bot` 8/8 PASS (`720ms`), `oxidium-bench` (`0.7–18.0 ns/op`, 0 FP, 3/3 exploit rejects) |
+| **03** | Targeted Optimizations (Orange) | **IN PROGRESS** | — | Measured hot-path fixes in `GenerationSchedule` & `EntityIslands` / tick loop + before/after benches |
 | **04** | Plugin Security & Trust Boundaries (Green) | Pending | — | `crates/oxidium-security`, default-deny `NativeTrusted`, SHA-256 allowlist |
 | **05** | Server Metrics, Security & Branding (Green) | Pending | — | `crates/oxidium-metrics`, safe public branding, telemetry/security defaults |
 
@@ -60,4 +60,32 @@ Stage 01 complete; see Stage 01 log below. Proceeding immediately to **Stage 02 
    - `bot-load (32 bots, 200 ticks, 6400 move packets)`: login `169.2 ms`, MSPT `mean = 3.855 ms`, `p50 = 3.774 ms`, `p95 = 5.598 ms`, `p99 = 6.061 ms`, `TPS = 20.00`, RSS `199.0 MB` (`4.03 MB/bot`).
 4. Ran official `tools/pumpkin-headless-client-bot` integration suite: **8/8 PASS in 998ms** (`BOT_SUITE_EXIT=0`).
 5. Recorded full raw results and data-driven Stage 03 bottleneck targets in [docs/internal/BASELINE.md](docs/internal/BASELINE.md) and [BENCHMARKS.md](BENCHMARKS.md).
+
+---
+
+## Stage 02 — Native AntiCheat Skeleton Log
+
+### Completed Actions
+1. Created `crates/oxidium-anticheat` (`GPL-3.0-only`, minimal `serde`-only dependency) implementing the core-integrated, pre-mutation validation contract:
+   - `CheckVerdict::{Allow, Adjust, Reject}`, `Adjustment::{ClampLook, SnapPosition}`, `ActionPolicy`, `CheckKind` (10 check categories), `Violation`, `AntiCheatConfig`, `AntiCheatTelemetry`.
+   - Stack-allocated `PlayerAntiCheatState` with fixed 16-slot position history ring, zero global locks, zero per-packet heap allocations.
+   - Checks: `check_packet_burst`, `check_movement` (NaN/Inf kick, pitch clamp, horizontal speed scaled by `MOVEMENT_SPEED`, single-tick vertical jump bound, sustained air-ascent fly check, full vanilla exemptions for creative/spectator/flying/elytra/riptide/levitation/liquid/climbable/grace), `check_combat` (reach squared vs target AABB + attack frequency), `check_block_interaction` (reach + action rate), `on_tick` (VL decay + 1-second window reset).
+2. Wired thin synchronous pre-mutation hooks in `crates/pumpkin-core`:
+   - `crates/pumpkin-core/src/server/mod.rs` (`Server.anticheat_config`)
+   - `crates/pumpkin-core/src/entity/player.rs` (`Player.anticheat`, `on_tick`, `check_packet_burst`, teleport & velocity grace windows)
+   - `crates/pumpkin-core/src/entity/player/client_move.rs` (pre-mutation `check_movement` + setback/kick + pushed-move grace)
+   - `crates/pumpkin-core/src/net/java/play/attack.rs` & `interact.rs` (pre-mutation `check_combat`)
+   - `crates/pumpkin-core/src/net/java/play/use_item_on.rs` & `player_action.rs` (pre-mutation `check_block_interaction` with block-state resync on reject)
+3. Added B5 `anticheat` microbenchmark scenario to `tools/oxidium-bench`.
+4. Verification results:
+   - `cargo clippy --no-deps -p oxidium-anticheat -p oxidium-bench --all-targets` -> **PASS** (0 warnings).
+   - `cargo check -p pumpkin` -> **PASS** (0 errors).
+   - `cargo test -p oxidium-anticheat` -> **6/6 PASS** (`0.00s`).
+   - `cargo test -p pumpkin-core --lib net::java::play` -> **16/16 PASS** (`7.74s`); `entity::player` -> **51/51 PASS** (`2.60s`).
+   - `target/bench-fast/pumpkin-headless-client-bot.exe` -> **8/8 PASS** (`720ms`, including `bot:movement_sync` and `bot:attack_packet_fires_interact_entity_event`).
+   - `oxidium-bench` (`docs/internal/bench_data/stage02_anticheat.json` & `stage02_anticheat_32bots.json`):
+     - `check_movement = 18.0 ns/op`, `check_combat = 8.5 ns/op`, `check_block_interaction = 7.6 ns/op`, `check_packet_burst = 0.7 ns/op`, `0 / 200,000` vanilla false positives, `3/3` synthetic exploit rejections.
+     - 12-bot MSPT `p50 = 1.295 ms / p95 = 1.912 ms / p99 = 2.422 ms` (`TPS = 20.00`, `>50ms = 0.0%`); 32-bot MSPT `p50 = 4.104 ms / p95 = 6.630 ms / p99 = 7.950 ms` (`TPS = 20.00`, `RSS = 199.5 MB`).
+   - *Not yet verified:* Live interactive playtest with a human Minecraft Java 26.4.1 client (vanilla movement edge cases like boat/horse/shulker/piston pushes require real client playtesting).
+
 
