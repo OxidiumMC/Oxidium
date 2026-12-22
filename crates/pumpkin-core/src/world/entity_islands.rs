@@ -11,7 +11,7 @@ use pumpkin_util::math::{
     boundingbox::BoundingBox, get_section_cord, position::BlockPos, vector2::Vector2,
     vector3::Vector3,
 };
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use pumpkin_config::world::EntityIslandsConfig;
 use pumpkin_world::chunk::CHUNK_WIDTH;
@@ -774,12 +774,15 @@ pub(crate) fn partition_with_passive_writes(
     budget.spend(players.len())?;
 
     let mut sets = DisjointSets::new(nodes.len() + idle_entities.len() + players.len());
-    let mut slots: FxHashMap<i32, usize> = FxHashMap::default();
+    let mut slots: FxHashMap<i32, usize> = FxHashMap::with_capacity_and_hasher(
+        nodes.len() + idle_entities.len() + players.len(),
+        FxBuildHasher,
+    );
     let bodies = nodes
         .iter()
         .map(|(id, reach)| (*id, reach.body))
         .chain(idle_entities.iter().copied());
-    let mut entity_grid = Grid::default();
+    let mut entity_grid = Grid::with_capacity(nodes.len() + idle_entities.len());
     for (slot, (id, body)) in bodies.enumerate() {
         slots.insert(id, slot);
         entity_grid.insert(slot, body, &mut budget)?;
@@ -788,14 +791,29 @@ pub(crate) fn partition_with_passive_writes(
     for (offset, (id, _)) in players.iter().enumerate() {
         slots.insert(*id, first_player + offset);
     }
+    let mut player_grid = if players.len() > 8 {
+        let mut grid = Grid::with_capacity(players.len());
+        for (offset, (_, body)) in players.iter().enumerate() {
+            grid.insert(offset, *body, &mut budget)?;
+        }
+        Some((grid, Query::new(players.len())))
+    } else {
+        None
+    };
 
     let mut query = Query::new(sets.len());
     for (slot, (_, reach)) in nodes.iter().enumerate() {
         entity_grid.union_overlapping(&mut sets, &mut query, slot, &reach.entities, &mut budget)?;
-        budget.spend(players.len())?;
-        for (offset, (_, body)) in players.iter().enumerate() {
-            if overlaps(&reach.players, body) {
+        if let Some((ref grid, ref mut player_query)) = player_grid {
+            grid.for_each_overlapping(player_query, &reach.players, &mut budget, |offset| {
                 sets.union(slot, first_player + offset);
+            })?;
+        } else {
+            budget.spend(players.len())?;
+            for (offset, (_, body)) in players.iter().enumerate() {
+                if overlaps(&reach.players, body) {
+                    sets.union(slot, first_player + offset);
+                }
             }
         }
         budget.spend(reach.links.len())?;
@@ -863,23 +881,33 @@ pub(crate) fn partition_with_passive_writes(
         }
     }
 
-    let mut island_of_root: FxHashMap<usize, usize> = FxHashMap::default();
+    // `DisjointSets::union` always preserves the lower index as root, so every
+    // ticking node `slot < nodes.len()` has `root <= slot < nodes.len()`.
+    let mut island_of_root = vec![usize::MAX; nodes.len()];
     let mut islands: Vec<Vec<usize>> = Vec::new();
     for slot in 0..nodes.len() {
         let root = sets.find(slot);
-        let island = *island_of_root.entry(root).or_insert_with(|| {
+        debug_assert!(root < nodes.len());
+        let island = if island_of_root[root] == usize::MAX {
+            let id = islands.len();
             islands.push(Vec::new());
-            islands.len() - 1
-        });
+            island_of_root[root] = id;
+            id
+        } else {
+            island_of_root[root]
+        };
         islands[island].push(slot);
     }
     #[cfg(debug_assertions)]
     let island_of = slots
         .into_iter()
         .filter_map(|(id, slot)| {
+            let root = sets.find(slot);
             island_of_root
-                .get(&sets.find(slot))
-                .map(|island| (id, *island))
+                .get(root)
+                .copied()
+                .filter(|&island| island != usize::MAX)
+                .map(|island| (id, island))
         })
         .collect();
     Some(Islands {
@@ -978,6 +1006,15 @@ struct Grid {
 }
 
 impl Grid {
+    fn with_capacity(capacity: usize) -> Self {
+        Self {
+            refined: false,
+            small_cells: FxHashMap::default(),
+            cells: FxHashMap::with_capacity_and_hasher(capacity.min(256), FxBuildHasher),
+            boxes: Vec::with_capacity(capacity),
+        }
+    }
+
     fn insert(
         &mut self,
         slot: usize,
@@ -1618,6 +1655,92 @@ mod tests {
             node(13, 200.0, 0.5),
         ];
         assert_eq!(islands(&nodes, &[], &[]), [vec![0, 2], vec![1], vec![3]]);
+    }
+
+    #[test]
+    fn spatial_player_grid_matches_bruteforce_for_many_players() {
+        // Exercises the `players.len() > 8` spatial-grid path against exact BFS.
+        let mut state = 0x51a7_u64;
+        let mut next = || {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            ((state >> 33) % 160) as f64 - 80.0
+        };
+        let nodes: Vec<_> = (0..40)
+            .map(|id| {
+                let x = next();
+                let z = next();
+                let body = BoundingBox::new(
+                    Vector3::new(x, 64.0, z),
+                    Vector3::new(x + 1.0, 66.0, z + 1.0),
+                );
+                (
+                    id,
+                    TickReach {
+                        body,
+                        entities: body.expand(2.0, 2.0, 2.0),
+                        players: body.expand(12.0, 4.0, 12.0),
+                        block_reads: body,
+                        block_writes: None,
+                        global: false,
+                        links: Vec::new(),
+                    },
+                )
+            })
+            .collect();
+        let players: Vec<_> = (1000..1024)
+            .map(|id| {
+                let x = next();
+                let z = next();
+                (
+                    id,
+                    BoundingBox::new(
+                        Vector3::new(x, 64.0, z),
+                        Vector3::new(x + 0.6, 65.8, z + 0.6),
+                    ),
+                )
+            })
+            .collect();
+        let total = nodes.len() + players.len();
+        let mut edges = vec![vec![false; total]; total];
+        for (slot, (_, reach)) in nodes.iter().enumerate() {
+            for (other, (_, other_reach)) in nodes.iter().enumerate() {
+                if overlaps(&reach.entities, &other_reach.body) {
+                    edges[slot][other] = true;
+                    edges[other][slot] = true;
+                }
+            }
+            for (p_idx, (_, p_body)) in players.iter().enumerate() {
+                if overlaps(&reach.players, p_body) {
+                    let other = nodes.len() + p_idx;
+                    edges[slot][other] = true;
+                    edges[other][slot] = true;
+                }
+            }
+        }
+        let mut visited = vec![false; total];
+        let mut expected = Vec::new();
+        for start in 0..nodes.len() {
+            if visited[start] {
+                continue;
+            }
+            let mut queue = VecDeque::from([start]);
+            let mut component = Vec::new();
+            visited[start] = true;
+            while let Some(slot) = queue.pop_front() {
+                if slot < nodes.len() {
+                    component.push(slot);
+                }
+                for (other, &connected) in edges[slot].iter().enumerate() {
+                    if connected && !visited[other] {
+                        visited[other] = true;
+                        queue.push_back(other);
+                    }
+                }
+            }
+            component.sort_unstable();
+            expected.push(component);
+        }
+        assert_eq!(islands(&nodes, &[], &players), expected);
     }
 
     #[test]

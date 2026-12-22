@@ -2545,23 +2545,28 @@ impl World {
         entities: &'a [Arc<dyn EntityBase>],
         active_chunks: &FxHashSet<Vector2<i32>>,
     ) -> Vec<&'a Arc<dyn EntityBase>> {
-        entities
-            .par_iter()
-            .filter(|entity| {
-                let base = entity.get_entity();
-                let chunk = base.chunk_pos.load();
-                if active_chunks.contains(&chunk) && self.level.is_chunk_loaded(&chunk) {
-                    return true;
-                }
+        if entities.is_empty() {
+            return Vec::new();
+        }
+        let is_tickable = |entity: &&Arc<dyn EntityBase>| {
+            let base = entity.get_entity();
+            let chunk = base.chunk_pos.load();
+            if active_chunks.contains(&chunk) && self.level.is_chunk_loaded(&chunk) {
+                return true;
+            }
 
-                if let Some(mob) = entity.get_mob()
-                    && Arc::ptr_eq(&base.world.load().level, &self.level)
-                {
-                    mob.release_chunk_tickets();
-                }
-                false
-            })
-            .collect()
+            if let Some(mob) = entity.get_mob()
+                && Arc::ptr_eq(&base.world.load().level, &self.level)
+            {
+                mob.release_chunk_tickets();
+            }
+            false
+        };
+        if entities.len() < 128 {
+            entities.iter().filter(is_tickable).collect()
+        } else {
+            entities.par_iter().filter(is_tickable).collect()
+        }
     }
 
     #[expect(clippy::too_many_lines)]
@@ -2574,9 +2579,18 @@ impl World {
         // Vanilla `processPacketsAndTick` handles every player's queued packets before the level
         // tick advances time and runs scheduled ticks, and so before any player ticks.
         let t_packets = std::time::Instant::now();
-        self.players.load().par_iter().for_each(|player| {
-            player.process_inbound_packets();
-        });
+        {
+            let inbound_players = self.players.load();
+            if inbound_players.len() <= 2 {
+                for player in inbound_players.iter() {
+                    player.process_inbound_packets();
+                }
+            } else {
+                inbound_players.par_iter().for_each(|player| {
+                    player.process_inbound_packets();
+                });
+            }
+        }
         for player in self.players_in_credits.load().iter() {
             player.process_inbound_packets();
         }
@@ -2628,9 +2642,15 @@ impl World {
         let player_count = players.len();
 
         let t_players = std::time::Instant::now();
-        players.par_iter().for_each(|player| {
-            player.tick(server);
-        });
+        if players.len() <= 2 {
+            for player in players.iter() {
+                player.tick(server);
+            }
+        } else {
+            players.par_iter().for_each(|player| {
+                player.tick(server);
+            });
+        }
         self.encoded_chunk_cache.clear();
         // Vanilla `ServerPlayer.pushEntities`: one player after another, not while frozen
         if server.tick_rate_manager.runs_normally() {
@@ -2934,13 +2954,19 @@ impl World {
                     .map(|entity| entity.get_entity().entity_id)
                     .zip(reaches)
                     .collect();
-                let ticking: FxHashSet<i32> = nodes.iter().map(|(id, _)| *id).collect();
-                let idle_entities: Vec<_> = entities_to_tick
-                    .iter()
-                    .map(|entity| entity.get_entity())
-                    .filter(|entity| !ticking.contains(&entity.entity_id))
-                    .map(|entity| (entity.entity_id, entity.bounding_box.load()))
-                    .collect();
+                let idle_entities: Vec<_> = if tickable.len() == entities_to_tick.len() {
+                    Vec::new()
+                } else {
+                    let mut ticking =
+                        FxHashSet::with_capacity_and_hasher(nodes.len(), rustc_hash::FxBuildHasher);
+                    ticking.extend(nodes.iter().map(|(id, _)| *id));
+                    entities_to_tick
+                        .iter()
+                        .map(|entity| entity.get_entity())
+                        .filter(|entity| !ticking.contains(&entity.entity_id))
+                        .map(|entity| (entity.entity_id, entity.bounding_box.load()))
+                        .collect()
+                };
                 // Includes the vehicle, like the pickup area.
                 let player_bodies: Vec<_> = players
                     .iter()

@@ -13,9 +13,9 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **00** | Foundation & Audit | **DONE** | `38a0d9ac3` | `cargo check`, `cargo build -p pumpkin`, 2,361 upstream tests PASS, live boot test PASS (`1206ms`) |
 | **01** | Baseline | **DONE** | `9b57c2f48` | `oxidium-bench` (`bench-fast`, 3 runs + 32-bot run), `pumpkin-headless-client-bot` 8/8 PASS (`998ms`), raw JSON + `BASELINE.md` |
-| **02** | Native AntiCheat Skeleton (Green) | **DONE** | *(pending commit)* | `crates/oxidium-anticheat` (6/6 tests, clippy 0 warns), `cargo check -p pumpkin`, `pumpkin-headless-client-bot` 8/8 PASS (`720ms`), `oxidium-bench` (`0.7–18.0 ns/op`, 0 FP, 3/3 exploit rejects) |
-| **03** | Targeted Optimizations (Orange) | **IN PROGRESS** | — | Measured hot-path fixes in `GenerationSchedule` & `EntityIslands` / tick loop + before/after benches |
-| **04** | Plugin Security & Trust Boundaries (Green) | Pending | — | `crates/oxidium-security`, default-deny `NativeTrusted`, SHA-256 allowlist |
+| **02** | Native AntiCheat Skeleton (Green) | **DONE** | `ae54a7426` | `crates/oxidium-anticheat` (6/6 tests, clippy 0 warns), `pumpkin-core` play+player (67/67 PASS), `pumpkin-headless-client-bot` 8/8 PASS (`720ms`), `oxidium-bench` (`0.7–18.0 ns/op`, 0 FP, 3/3 exploit rejects) |
+| **03** | Targeted Optimizations (Orange) | **DONE** | *(pending commit)* | `pumpkin-world` 423/423 PASS (incl. `stage_parity_hashes`), `entity_islands` 26/26 PASS, `pumpkin-headless-client-bot` 8/8 PASS, `cargo check -p pumpkin`, 3-run + 32-bot `oxidium-bench` (`idle_tick` -20.0%, `partition(256e/64p)` -11.8% p50 / -25.3% p99, 32-bot MSPT -10.6% p50) |
+| **04** | Plugin Security & Trust Boundaries (Green) | **IN PROGRESS** | — | `crates/oxidium-security`, default-deny `NativeTrusted`, SHA-256 allowlist |
 | **05** | Server Metrics, Security & Branding (Green) | Pending | — | `crates/oxidium-metrics`, safe public branding, telemetry/security defaults |
 
 ---
@@ -87,5 +87,33 @@ Stage 01 complete; see Stage 01 log below. Proceeding immediately to **Stage 02 
      - `check_movement = 18.0 ns/op`, `check_combat = 8.5 ns/op`, `check_block_interaction = 7.6 ns/op`, `check_packet_burst = 0.7 ns/op`, `0 / 200,000` vanilla false positives, `3/3` synthetic exploit rejections.
      - 12-bot MSPT `p50 = 1.295 ms / p95 = 1.912 ms / p99 = 2.422 ms` (`TPS = 20.00`, `>50ms = 0.0%`); 32-bot MSPT `p50 = 4.104 ms / p95 = 6.630 ms / p99 = 7.950 ms` (`TPS = 20.00`, `RSS = 199.5 MB`).
    - *Not yet verified:* Live interactive playtest with a human Minecraft Java 26.4.1 client (vanilla movement edge cases like boat/horse/shulker/piston pushes require real client playtesting).
+
+---
+
+## Stage 03 — Targeted Optimizations (Orange Layer) Log
+
+### Completed Actions
+1. **Entity Islands & Tick-Loop Hot Path (`crates/pumpkin-core/src/world/entity_islands.rs`, `world/mod.rs`, `server/mod.rs`):**
+   - Replaced the `O(N * P)` per-entity linear player scan in `partition_with_passive_writes` with a spatial `Grid` when `players.len() > 8` (pre-allocated `Grid::with_capacity` and `slots` `FxHashMap`).
+   - Replaced `island_of_root: FxHashMap<usize, usize>` with a flat `vec![usize::MAX; nodes.len()]` leveraging `DisjointSets::union`'s lower-root invariant (`root <= slot < nodes.len()`).
+   - Added randomized exact-BFS parity test `spatial_player_grid_matches_bruteforce_for_many_players` covering 40 entities & 24 players.
+   - In `World::plan_entity_islands`, fast-pathed empty `idle_entities` when `tickable.len() == entities_to_tick.len()`, skipping `FxHashSet` construction.
+   - In `World::tick` & `tickable_entities`, skipped Rayon thread-pool wakeups for small counts (`entities.is_empty()` / `< 128`, `players.len() <= 2`).
+   - In `Server::update_tick_times`, fast-pathed past `CDebugSample` creation & per-world broadcast iteration when no players are subscribed to debug samples.
+2. **Chunk Scheduler Hot Path (`crates/pumpkin-world/src/chunk_system/schedule.rs`):**
+   - Switched `GenerationSchedule.chunk_map` from SipHash `std::collections::HashMap` to `HashMapType` (`FxHashMap`).
+   - Eliminated per-sort/per-purge heap reallocations in `sort_queue` and `purge_dropped_queue_entries` using in-place `std::mem::take(&mut self.queue).into_vec()` + `retain_mut`/`retain`.
+   - Eliminated per-arrival allocations and redundant `(2r+1)^2` neighbor scans in `check_waiting_tasks` via reusable scratch buffers (`waiting_{keys,ready,stale}_scratch`) and exact arrived-chunk bounding-box intersection filtering (full sweep preserved on `resort_work`, dependency GC, periodic unload, and idle recovery).
+3. **Verification & Re-Benchmark Results:**
+   - `cargo test -p pumpkin-world -- --test-threads=4` -> **423/423 PASS** (417 unit + 6 integration, including `stage_parity_hashes` and all `chunk_system` tests).
+   - `cargo test -p pumpkin-core --lib entity_islands -- --test-threads=4` -> **26/26 PASS** (including `spatial_player_grid_matches_bruteforce_for_many_players`).
+   - `cargo check -p pumpkin` -> **PASS** (0 errors).
+   - `target/bench-fast/pumpkin-headless-client-bot.exe` -> **8/8 PASS** (`786ms`).
+   - `oxidium-bench` (`docs/internal/bench_data/stage03_opt_run{1..3}.json` & `stage03_opt_32bots.json`, with Stage 02 AntiCheat enabled):
+     - `idle_tick` p50: `43.4 µs -> 34.7 µs` (**-20.0%**)
+     - `partition(256e/64p)`: `p50 = 67.7 -> 59.7 µs` (**-11.8%**), `p95 = 85.4 -> 73.2 µs` (**-14.3%**), `p99 = 131.1 -> 97.9 µs` (**-25.3%**)
+     - `bot-load (32 bots)`: MSPT `mean = 3.855 -> 3.567 ms` (**-7.5%** vs bare upstream, **-13.8%** vs Stage 02), `p50 = 3.774 -> 3.375 ms` (**-10.6%** vs bare upstream, **-17.8%** vs Stage 02), RSS `199.0 -> 194.2 MB` (**-4.2% RAM/bot**), `TPS = 20.00`, `>50ms = 0.0%`
+     - `chunk-pipeline` (77 Overworld chunks): shift-phase throughput improved (`113.03 -> 113.86..127.67 chunks/s`; isolated 3-run median `115.55/s`, RSS `102.5 -> 94.2 MB`), while total 77-chunk wall-time stays bound (>95%) by terrain-generation math workers (within ±4% noise).
+
 
 

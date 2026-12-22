@@ -21,9 +21,9 @@ Each stage has a single logical goal, separate small commits, automated verifica
 - [x] Verify full compatibility with vanilla Java clients (including headless bot tests 8/8 PASS & movement/combat regression tests) and measure AntiCheat hot-path overhead (`0.7–18.0 ns/op`, 0% false positives).
 
 ## Stage 03 — Targeted Optimizations (Orange Layer)
-- [ ] Select 1–2 concrete measured bottlenecks from `docs/internal/BASELINE.md` (e.g., `GenerationSchedule` SipHash `chunk_map` + O(W * R^2) `check_waiting_tasks` churn, `EntityIslands` per-tick allocation/planning overhead, `Server::update_tick_times` subscriber fast-path).
-- [ ] Implement minimal, measurable optimizations preserving full vanilla parity.
-- [ ] Re-run identical benchmarks and record before/after deltas in `PROGRESS.md` and `BENCHMARKS.md`.
+- [x] Select 1–2 concrete measured bottlenecks from `docs/internal/BASELINE.md` (`EntityIslands` O(N*P) player loop & hash-map root lookup + `World::tick` small-N Rayon dispatch; `GenerationSchedule` SipHash `chunk_map`, heap reallocations in `sort_queue`/`purge_dropped_queue_entries`, and `check_waiting_tasks` churn; `Server::update_tick_times` debug subscriber fast-path).
+- [x] Implement minimal, measurable optimizations preserving full vanilla parity (`pumpkin-world` 423/423 PASS incl. `stage_parity_hashes`, `entity_islands` 26/26 PASS, `pumpkin-headless-client-bot` 8/8 PASS).
+- [x] Re-run identical benchmarks and record before/after deltas in `PROGRESS.md` and `BENCHMARKS.md`.
 
 ## Stage 04 — Plugin Security & Trust Boundaries (Green Layer)
 - [ ] Create `crates/oxidium-security` (`GPL-3.0-only`) defining plugin trust tiers (`Wasm`, `NativeIsolated`, `NativeTrusted`), SHA-256 hash allowlist verification, capability policy, and resource limit defaults.

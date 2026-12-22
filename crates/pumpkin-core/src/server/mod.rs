@@ -2057,6 +2057,17 @@ impl Server {
         self.aggregated_tick_times_nanos
             .fetch_add(tick_duration_nanos - old_time, Ordering::Relaxed);
 
+        let worlds = self.worlds.load();
+        let has_debug_subscriber = worlds.iter().any(|world| {
+            world.players.load().iter().any(|player| {
+                player.subscribed_debug_sample.load(Ordering::Relaxed)
+                    && player.permission_lvl.load() >= pumpkin_util::PermissionLvl::Two
+            })
+        });
+        if !has_debug_subscriber {
+            return;
+        }
+
         let target_tick_nanos = self.tick_rate_manager.nanoseconds_per_tick();
         let idle_nanos = target_tick_nanos.saturating_sub(tick_duration_nanos);
 
@@ -2070,8 +2081,11 @@ impl Server {
             &sample_slice,
             pumpkin_protocol::codec::var_int::VarInt(0),
         );
-        for world in self.worlds.load().iter() {
+        for world in worlds.iter() {
             let players = world.players.load();
+            if players.is_empty() {
+                continue;
+            }
             let recipients = players
                 .iter()
                 .filter(|player| {
